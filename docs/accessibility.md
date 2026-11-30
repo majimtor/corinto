@@ -1,8 +1,9 @@
 # Accessibility
 
 The panel targets WCAG 2.2 at level AA (PLAN.md section 16). This document
-says what checks that on every change, what was reviewed by hand and on
-which day, and what does not conform or was not checked. It is about the
+says what checks that on every change, what was reviewed by hand and
+listened to with a screen reader, and on which day, and what does not
+conform or was not checked. It is about the
 pages of the panel. The page the short links answer when there is no link
 has its own rules in `contract/redirect.md`, and was not part of this
 review.
@@ -56,6 +57,27 @@ table follows that list.
 | 3.1.1 Language of page, 3.1.2 Language of parts | A page says the language its address names. The link to the other language is written in that language and marked as such | Conforms |
 | 3.3.1 Error identification, 3.3.3 Error suggestion | What is wrong with a form is a sentence that says what to do, next to its field and described by it, and in a summary at the top that leads to the field | Conforms |
 
+## The session with a screen reader
+
+On 2026-11-30 the maintainer reported a session with VoiceOver in Safari
+26.1, on macOS 26.1, on the panel as the local stack serves it with the
+seed, in Spanish. It followed seven steps, written beforehand with what to
+listen for in each, and every one was reported as working as expected.
+
+| Step | What was listened for |
+| --- | --- |
+| The door | The title of the page and the two buttons that enter a workspace, read with a Spanish voice |
+| The list of links | The headings and the links in the rotor; the column, said on moving from one cell of the table to another |
+| The page of a link | A heading for the name of the link and one for each question; which of the three periods is the one shown; the chart, said as an image with its question and its summary; the table of the series, said as collapsed, and opened |
+| A form sent empty | What is wrong, said when the page loads; the link of the summary, which leads to the field; the field, read with its label, its hint and what is wrong with it |
+| The keys | Each scope of the form, read with its code, what it lets a key do and whether it is chosen; the key that was issued, with the notice to copy it and its field said as one that cannot be edited; the link that revokes, named with the key it revokes |
+| The status | The caption of the table, its headers on moving through it, and the row of the totals |
+| Leaving | The button that ends the session |
+
+It is one session, by a person who knows the panel and does not depend on
+a screen reader. It says that the pages can be listened to and used with
+one, and not how they serve somebody who uses one every day.
+
 ## What does not conform
 
 - **2.2.1 Timing adjustable.** A session ends thirty minutes after its last
@@ -69,8 +91,8 @@ table follows that list.
 
 ## What was not checked
 
-- **A screen reader.** The pages have the names, the roles and the
-  structure that axe asks for, and they were not listened to with one.
+- **Any other screen reader.** The session above was with VoiceOver in
+  Safari. The pages were not listened to with NVDA, JAWS or TalkBack.
 - **Text spacing and zoom.** The pages were read at three widths, of which
   320 pixels is what a zoom of 400 % gives a screen 1280 wide. They were
   not read with the spacing of text overridden (1.4.12), or with a zoom
