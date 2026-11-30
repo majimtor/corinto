@@ -139,6 +139,12 @@ in `deploy/.env`, which is never versioned; `.env.example` lists the
 variables the binary reads. `make down` stops the stack and deletes its
 data.
 
+`make up-release` starts the same stack from the image of the last
+release, which it downloads, with nothing to compile. What runs then is
+that release and not the code of the clone, so it lacks whatever came after
+it. The two starts answer on the same ports: one is up at a time, and
+`make down` stops either.
+
 ## Working on the repository
 
 After cloning, point Git at the versioned hooks and install
