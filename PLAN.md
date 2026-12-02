@@ -545,15 +545,17 @@ other components.
 environment that already has Docker and runs the same command, with the
 session cookie in its HTTPS form (section 9), since the browser reaches the
 panel over HTTPS. With the repository itself on the default two-core
-machine, it took 155 seconds from the start of the environment to the stack
-reporting ready: 52 to create the environment and 103 for `make up`, which
+machine, it took 191 seconds from the start of the environment to the stack
+reporting ready: 54 to create the environment and 137 for `make up`, which
 downloads PostgreSQL, builds the image from source, starts the three
-processes and seeds (one run, 2026-11-20, with the stack of S1). The first
-measurement, with the database and the `api` process alone, was 164
-seconds (one run, 2026-11-16). With one run of each, the nine seconds
-between them say nothing about the two stacks. Above three minutes, the
-README names the local run first. This is 25 seconds under, so the README
-names the link first. The free allowance is charged to whoever opens the
+processes and seeds, with ninety days of synthetic traffic (one run,
+2026-12-02, with the stack of S2). The two measurements before it were 155
+seconds with the stack of S1 (one run, 2026-11-20) and 164 with the
+database and the `api` process alone (one run, 2026-11-16). Each is one
+run, and a difference of a few seconds between two of them says nothing.
+Above three minutes, the README names the local run first. This is 11
+seconds over, so the README names the local run first. The free allowance
+is charged to whoever opens the
 environment. The forwarded port is a proxy this project does not
 configure, and how it treats request headers is not documented, so S2
 checked that the demo entry works through it: it opened a session, with
@@ -783,8 +785,8 @@ estimated again at the ratio S1 measured, 0.43 of its estimate: 12 / 16 /
 also brings sessions, the synthetic history of the seed, tests in three
 browser engines and a manual review, which it did not measure.
 
-Revision of 2026-12-02, at the close of S2. S2 took about 19 real hours
-against a probable 16, and under its pessimistic 25: half of its first
+Revision of 2026-12-02, at the close of S2. S2 took about 21 real hours
+against a probable 16, and under its pessimistic 25: 0.55 of its first
 estimate, where S1 measured 0.43. About three of those hours went to what
 the estimate did not have: a pass with a screen reader that wrote down
 what it says, with the fixes that came out of it; the figures of the panel
@@ -797,12 +799,12 @@ is server code again.
 | --- | --- | --- | --- |
 | S0 Foundations, closed | 8, against an estimate of 14 / 20 / 30 | 1 | 2 |
 | S1 Redirect and count, closed | 32, against an estimate of 52 / 74 / 110 | 3 | 6 |
-| S2 Panel and metrics, closed | 19, against an estimate of 12 / 16 / 25 | 2 | 4 |
+| S2 Panel and metrics, closed | 21, against an estimate of 12 / 16 / 25 | 2 | 4 |
 | S3 Inbound webhooks and launch | 14 / 22 / 34 | 1 / 2 / 3 | 3 / 4 / 7 |
-| **Up to launch** | **73 / 81 / 93** | **7 / 8 / 9** | **15 / 16 / 19** |
+| **Up to launch** | **75 / 83 / 95** | **8 / 8 / 10** | **15 / 17 / 19** |
 | S4 Outbound webhooks | 18 / 25 / 38 | 2 / 3 / 4 | 4 / 5 / 8 |
 | S5 Approximate unique clicks | 5 / 8 / 14 | 1 / 1 / 1 | 1 / 2 / 3 |
-| **Whole vision** | **96 / 114 / 145** | **10 / 11 / 15** | **19 / 23 / 29** |
+| **Whole vision** | **98 / 116 / 147** | **10 / 12 / 15** | **20 / 23 / 29** |
 | Public deployment, by trigger | 10 / 16 / 28 | 1 / 2 / 3 | 2 / 3 / 6 |
 
 S0 to S5 are the first stretch. The slices by trigger start when their
@@ -844,7 +846,7 @@ both catalogues verify, panel queries over the seed meet their objective,
 and the demo entry works in Chromium, Firefox and WebKit on the local run
 and through a Codespaces forwarded port. If the
 probable doubles, the browser breakdown moves to S3. Closed on 2026-12-02
-in about 19 real hours, with the browser breakdown in it.
+in about 21 real hours, with the browser breakdown in it.
 
 **S3 Inbound webhooks and launch.** Sources, signed reception, the receipt
 log, conversions in the aggregates and the panel, and an action that sends
