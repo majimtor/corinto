@@ -5,7 +5,7 @@
 {{define "content" -}}
 <h1>{{template "heading" .}}</h1>
 {{if .Problems -}}
-<div class="problems" role="alert" aria-labelledby="problems-title">
+<div class="problems" role="alert" aria-labelledby="problems-title" tabindex="-1" autofocus>
 <h2 id="problems-title">{{plural "form.problems" .Found}}</h2>
 <ul>
 {{range .Problems}}<li>{{if .Linked}}<a href="#{{.Field}}">{{t .Key}}</a>{{else}}{{t .Key}}{{end}}</li>
@@ -19,11 +19,11 @@
 {{if .Allowed -}}
 <p class="hint" id="destination-allowed">{{t "form.destination.allowed"}}</p>
 <ul class="hint">
-{{range .Allowed}}<li class="address">{{.}}</li>
+{{range $n, $prefix := .Allowed}}<li class="address" id="destination-prefix-{{$n}}">{{$prefix}}</li>
 {{end}}</ul>
 {{end -}}
 {{with .Wrong.Destination}}<p class="error" id="destination-error">{{t .}}</p>{{end}}
-<input type="text" inputmode="url" id="destination" name="destination" value="{{.Values.Destination}}" required autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="destination-hint{{if .Allowed}} destination-allowed{{end}}{{if .Wrong.Destination}} destination-error{{end}}"{{if .Wrong.Destination}} aria-invalid="true"{{end}}>
+<input type="text" inputmode="url" id="destination" name="destination" value="{{.Values.Destination}}" aria-required="true" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="destination-hint{{if .Allowed}} destination-allowed{{range $n, $prefix := .Allowed}} destination-prefix-{{$n}}{{end}}{{end}}{{if .Wrong.Destination}} destination-error{{end}}"{{if .Wrong.Destination}} aria-invalid="true"{{end}}>
 </div>
 {{if .Aliases -}}
 <div class="field">

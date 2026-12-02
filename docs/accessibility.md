@@ -26,12 +26,13 @@ Each of these runs in CI, and a change that breaks one does not merge.
   what a chart draws and for the edges of a page.
 - **The keyboard, the focus, the titles, the language, colour and the
   narrow screen**, in `e2e/tests/access.spec.js`, which is the review
-  below turned into a test wherever it could be.
+  below turned into a test wherever it could be, and what the pass with
+  VoiceOver found and a test can hold.
 - **What is wrong with a form**, through the handlers, in
   `TestWhatIsWrongWithAFormIsSaidNextToItsField` and
   `TestWhatIsWrongWithTheFormOfAKeyIsSaidNextToItsField` in
   `internal/panel`: each problem has its text next to its field and in a
-  summary, in both languages.
+  summary that takes the focus, in both languages.
 - **Both languages have every text.** A template holds no word of its own,
   and the two catalogues are compared key by key
   (`docs/engineering-rules.md`).
@@ -81,6 +82,57 @@ a screen reader. It says that the pages could be gone through with one. It
 does not say that each thing of the list is said as it should be, nor how
 the pages serve somebody who uses a screen reader every day.
 
+## The pass that wrote down what VoiceOver says
+
+On 2026-12-02 a script went through the same seven steps with VoiceOver
+itself, in Spanish, in Safari 26.1 on macOS 26.1, against the local stack
+with the seed. It moved the VoiceOver cursor from each element to the
+next, wrote down what VoiceOver said of each, and pressed every link and
+button with it. It drives VoiceOver through its scripting interface and is
+not in this repository, so the pass is a record and not a check that runs
+again. One thing was not done through VoiceOver: the name of a key was
+set in its field by the script.
+
+| What | What VoiceOver says of it |
+| --- | --- |
+| Every page | The link that skips to the content, first; the banner, the navigation of the session under its name, the main part and the footer; each heading with its level |
+| A table | Its caption as its name, with how many columns and rows it has; in each cell, the header of its column and its place. The row of the totals of the status is read as one more row |
+| The periods | A navigation under its name, with a list of its links, and the one that is shown as the current page, also after another is chosen |
+| A chart | An image named by its question and its summary. What opens its table is said to be collapsed, and the table is read once it is pressed |
+| A form that comes back wrong | How many problems there are, when the answer loads. The link of each leads to its field, which is read with its label, its hint and what is wrong with it, as required and as invalid |
+| The keys | A heading for each key, with what it has; the link that revokes, named with its key; each scope of the form with its code, what it lets a key do and whether it is chosen; the key that was just issued, with the notice to copy it, as a text that is not edited |
+| Leaving | The button, and the door after it |
+
+The pass found four things that were wrong. The change that brought this
+section fixed them, and they were listened to again.
+
+- A required field was said to be invalid before anything was sent. The
+  browser holds a field with `required` as invalid while it is empty, and
+  tells a screen reader so. The forms now say that a field is required
+  with `aria-required`, and the server refuses an empty one as before.
+- After a form came back wrong, VoiceOver began at the top of the page and
+  said nothing of what was wrong: an alert that is in a page when it loads
+  is not announced. The summary now takes the focus when the answer
+  loads, and VoiceOver says how many problems there are.
+- Each scope of the form of a key was said with "and 50 more items" after
+  its name, which nothing on the page explains. With the box inside its
+  label it is not.
+- What describes the destination of a link ended at "destinations that
+  begin with" and left out where they may begin. Each place is now part
+  of the description.
+
+It found three more, which stay as they are.
+
+- **An empty field of date and time is read with a date in it**, the day
+  of the pass at half past twelve, by the control of Safari. Whoever
+  listens may take the expiry of a link or of a key for set when it is
+  not. The label of the field says that it is optional. A text field in
+  its place would take the picker of the browser from everybody else.
+- A day in a table is read twice, as it is written and in full, because
+  it is marked as a date for a program.
+- The legend of a chart is read as two labels on their own. The name of
+  the image says what the chart shows.
+
 ## What does not conform
 
 - **2.2.1 Timing adjustable.** A session ends thirty minutes after its last
@@ -94,20 +146,21 @@ the pages serve somebody who uses a screen reader every day.
 
 ## What was not checked
 
-- **What a screen reader says of each element.** The session above did
-  not check its list item by item, and nothing has recorded what VoiceOver
-  says at each step.
-- **Any other screen reader.** The session above was with VoiceOver in
-  Safari. The pages were not listened to with NVDA, JAWS or TalkBack.
+- **Any other screen reader.** The session and the pass above were with
+  VoiceOver in Safari. The pages were not listened to with NVDA, JAWS or
+  TalkBack.
+- **The voice.** The record of the pass is text: it does not say whether
+  VoiceOver changes its voice for the link to the other language.
 - **Text spacing and zoom.** The pages were read at three widths, of which
   320 pixels is what a zoom of 400 % gives a screen 1280 wide. They were
   not read with the spacing of text overridden (1.4.12), or with a zoom
   that enlarges text alone.
 - **Forced colours and a dark scheme.** The panel has one colour scheme,
   light. It was not read in the high-contrast mode of an operating system.
-- **The field of date and time.** It is the control of the browser, and
-  how it behaves with a keyboard and with a screen reader differs between
-  engines. It was read in Chromium alone.
+- **The field of date and time** in Firefox. It is the control of the
+  browser, and how it behaves with a keyboard and with a screen reader
+  differs between engines. It was read in Chromium and listened to in
+  Safari.
 - **Firefox and WebKit** run the demo entry in the browser tests, and
   nothing else: the review was made in Chromium.
 - **People.** No person who depends on an assistive technology has used

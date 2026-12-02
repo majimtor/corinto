@@ -3,7 +3,7 @@
 {{define "content" -}}
 <h1>{{t "keys.new"}}</h1>
 {{if .Problems -}}
-<div class="problems" role="alert" aria-labelledby="problems-title">
+<div class="problems" role="alert" aria-labelledby="problems-title" tabindex="-1" autofocus>
 <h2 id="problems-title">{{plural "form.problems" .Found}}</h2>
 <ul>
 {{range .Problems}}<li>{{if .Linked}}<a href="#{{.Field}}">{{t .Key}}</a>{{else}}{{t .Key}}{{end}}</li>
@@ -15,13 +15,13 @@
 <label for="name">{{t "keys.name"}}</label>
 <p class="hint" id="name-hint">{{t "keyform.name.hint"}}</p>
 {{with .Wrong.Name}}<p class="error" id="name-error">{{t .}}</p>{{end}}
-<input type="text" id="name" name="name" value="{{.Name}}" required autocomplete="off" aria-describedby="name-hint{{if .Wrong.Name}} name-error{{end}}"{{if .Wrong.Name}} aria-invalid="true"{{end}}>
+<input type="text" id="name" name="name" value="{{.Name}}" aria-required="true" autocomplete="off" aria-describedby="name-hint{{if .Wrong.Name}} name-error{{end}}"{{if .Wrong.Name}} aria-invalid="true"{{end}}>
 </div>
 <fieldset id="scopes" aria-describedby="scopes-hint{{if .Wrong.Scopes}} scopes-error{{end}}">
 <legend>{{t "keys.scopes"}}</legend>
 <p class="hint" id="scopes-hint">{{t "keyform.scopes.hint"}}</p>
 {{with .Wrong.Scopes}}<p class="error" id="scopes-error">{{t .}}</p>{{end}}
-{{range .Scopes}}<div class="choice"><input type="checkbox" id="{{.ID}}" name="scopes" value="{{.Scope}}"{{if .Chosen}} checked{{end}}><label for="{{.ID}}"><code>{{.Scope}}</code> {{t .NameKey}}</label></div>
+{{range .Scopes}}<div class="choice"><label for="{{.ID}}"><input type="checkbox" id="{{.ID}}" name="scopes" value="{{.Scope}}"{{if .Chosen}} checked{{end}}><span><code>{{.Scope}}</code> {{t .NameKey}}</span></label></div>
 {{end}}</fieldset>
 <div class="field">
 <label for="expires_at">{{t "form.expires.label"}}</label>

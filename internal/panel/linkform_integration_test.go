@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,10 @@ import (
 	"github.com/majimtor/corinto/internal/limits"
 	"github.com/majimtor/corinto/internal/link"
 )
+
+// A field that the browser holds as required: the attribute, and not the
+// one that says so to a screen reader alone.
+var requiredByTheBrowser = regexp.MustCompile(`<(input|select|textarea)[^>]*\srequired[\s>=]`)
 
 // shop creates a demo workspace as a test describes it, and returns its
 // identifier and the cookie of a session in it.
@@ -80,10 +85,14 @@ func TestTheFormCreatesALinkAndLeadsToItsPage(t *testing.T) {
 		s.shows(t, "the form of a new link", answer, http.StatusOK, lang, "form.new.title")
 		page := answer.Body.String()
 		for what, want := range map[string]string{
-			"where it is sent":         `<form method="post" action="/` + string(lang) + `/links" novalidate>`,
-			"the destination":          `<label for="destination">` + s.text(t, lang, "form.destination.label") + `</label>`,
-			"what the destination is":  `<p class="hint" id="destination-hint">` + s.text(t, lang, "form.destination.hint") + `</p>`,
-			"where it may lead":        `<li class="address">https://www.example.org/shop</li>`,
+			"where it is sent":        `<form method="post" action="/` + string(lang) + `/links" novalidate>`,
+			"the destination":         `<label for="destination">` + s.text(t, lang, "form.destination.label") + `</label>`,
+			"what the destination is": `<p class="hint" id="destination-hint">` + s.text(t, lang, "form.destination.hint") + `</p>`,
+			"where it may lead":       `<li class="address" id="destination-prefix-0">https://www.example.com/</li>` + "\n" + `<li class="address" id="destination-prefix-1">https://www.example.org/shop</li>`,
+			"that it is required":     `name="destination" value="" aria-required="true"`,
+			// Each place it may lead to is part of what describes the field,
+			// one by one: a screen reader then says them apart.
+			"what describes it":        `aria-describedby="destination-hint destination-allowed destination-prefix-0 destination-prefix-1">`,
 			"the alias":                `<input type="text" id="alias" name="alias" value=""`,
 			"the expiry, in UTC":       `<p class="hint" id="expires_at-hint">` + s.text(t, lang, "form.expires.hint") + `</p>`,
 			"the campaign, as a group": `<legend>` + s.text(t, lang, "form.campaign.legend") + `</legend>`,
@@ -97,8 +106,14 @@ func TestTheFormCreatesALinkAndLeadsToItsPage(t *testing.T) {
 		if strings.Contains(page, `class="error"`) || strings.Contains(page, "aria-invalid") || strings.Contains(page, `role="alert"`) {
 			t.Errorf("the empty form in %q says that something is wrong", lang)
 		}
+		// A field the browser itself holds as required is, for a screen
+		// reader, wrong while it is empty: before anything was sent. The
+		// form says that the field is required, and the server refuses.
+		if requiredByTheBrowser.MatchString(page) || strings.Contains(page, "autofocus") {
+			t.Errorf("the empty form in %q has a field the browser holds as required, or takes the focus", lang)
+		}
 	}
-	if page := s.ask(t, http.MethodGet, "/en/links/new", with(inPlain)).Body.String(); strings.Contains(page, `name="alias"`) || strings.Contains(page, "destination-allowed") {
+	if page := s.ask(t, http.MethodGet, "/en/links/new", with(inPlain)).Body.String(); strings.Contains(page, `name="alias"`) || strings.Contains(page, "destination-allowed") || strings.Contains(page, "destination-prefix") {
 		t.Error("the form of a workspace that cannot choose aliases and has no list asks for an alias, or shows a list")
 	}
 
@@ -187,11 +202,11 @@ func TestWhatIsWrongWithAFormIsSaidNextToItsField(t *testing.T) {
 				continue
 			}
 			wants := map[string]string{
-				"that the page is of an error":    "<title>" + s.text(t, lang, "form.error_mark") + " " + s.text(t, lang, "form.new.title") + " · Corinto</title>",
-				"how many problems there are":     `<h2 id="problems-title">` + escaped(counted(t, s, lang, 1)) + `</h2>`,
-				"the summary, where it is heard":  `<div class="problems" role="alert" aria-labelledby="problems-title">`,
-				"the form, to be sent again":      `<form method="post" action="/` + string(lang) + `/links" novalidate>`,
-				"the heading of the form as ever": "<h1>" + s.text(t, lang, "form.new.title") + "</h1>",
+				"that the page is of an error":       "<title>" + s.text(t, lang, "form.error_mark") + " " + s.text(t, lang, "form.new.title") + " · Corinto</title>",
+				"how many problems there are":        `<h2 id="problems-title">` + escaped(counted(t, s, lang, 1)) + `</h2>`,
+				"the summary, which takes the focus": `<div class="problems" role="alert" aria-labelledby="problems-title" tabindex="-1" autofocus>`,
+				"the form, to be sent again":         `<form method="post" action="/` + string(lang) + `/links" novalidate>`,
+				"the heading of the form as ever":    "<h1>" + s.text(t, lang, "form.new.title") + "</h1>",
 			}
 			if c.field == fieldForm {
 				wants["the problem, in the summary"] = "<li>" + said + "</li>"
