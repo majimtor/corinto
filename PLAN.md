@@ -480,12 +480,15 @@ a minute; the integration, contract and failure tests, which run in one
 job, a minute and a half together; and the load smoke under a minute and a
 half. That is three and a half minutes against the fourteen that the six
 layers of S1 add up to below. Measured at the close of S2, the same way:
-the end-to-end job takes two and a half minutes; the job of the
-integration tests, where the pages of the panel run through their
-handlers, two minutes, half a minute more than at the close of S1; and the
-unit tests a little over a minute, twice what they took then. That is a
-little over three and a half minutes more, against the six that the two
-layers of S2 add up to below.
+the end-to-end job takes two and a half minutes, half a minute of it in
+the tests and the rest in starting the stack and installing the browsers
+with the system packages they need; the job of the integration tests,
+where the pages of the panel run through their handlers, two minutes, half
+a minute more than at the close of S1; and the unit tests a little over a
+minute, twice what they took then. That is a little over three and a half
+minutes more, against the six that the two layers of S2 add up to below.
+The end-to-end job depends on the package mirror of its runner: one of its
+twenty-three runs took twelve minutes, with the same half minute of tests.
 
 | Layer | Domain failure it catches | Slice | CI |
 | --- | --- | --- | --- |
