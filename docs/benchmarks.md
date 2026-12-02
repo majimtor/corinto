@@ -194,41 +194,41 @@ the keys; and the status at seven and at 31 days. A run asks for each page
 
 | | |
 | --- | --- |
-| Date | 2026-11-27 |
+| Date | 2026-12-02 |
 | Machine | The one of the conditions above |
 | Containers | Docker Desktop 4.100.1, engine 29.9.3, with 8 CPUs and 8 GB for all the containers together |
 | Limits | PostgreSQL 18.7: 1 CPU and 1 GB. `api`, which serves the panel, `worker` and the load generator: none |
 | Data | The two demo workspaces of the seed with its history: ninety days, about 60,000 events (PLAN.md section 8) |
 | Load | k6 2.4.0, at a constant arrival rate: 10 requests a second for one minute |
-| Other load | The machine was not reserved. A browser was in use and a terminal was open while the runs lasted, which the rules ask a published figure to be free of: these figures are no better than they would be on a quiet machine. It was on mains power and was kept awake |
+| Other load | None that anybody started. No browser was running, a terminal was open, and the load generator ran on the same machine as the system. The machine was on mains power and was kept awake |
 | Commands | `make bench-panel`, five times, one after another |
-| Commit | `7bc9ba5`, with the scenario that came with these figures |
+| Commit | `d2d399b`, with the scenario that came with these figures |
 
 All five runs met the objective on every page, and in each the generator
 sent every request it was due.
 
 | Page | 95th percentile: median | Smallest | Largest |
 | --- | --- | --- | --- |
-| The list of links | 4.1 ms | 3.6 ms | 4.4 ms |
-| A link, seven days | 9.8 ms | 9.4 ms | 10.1 ms |
-| A link, thirty days | 12.2 ms | 11.1 ms | 13.1 ms |
-| A link, ninety days | 16.6 ms | 13.2 ms | 17.6 ms |
-| The keys | 3.3 ms | 3.2 ms | 3.7 ms |
-| The status, seven days | 6.2 ms | 5.9 ms | 7.8 ms |
-| The status, 31 days | 9.8 ms | 9.5 ms | 10.3 ms |
+| The list of links | 8.1 ms | 7.6 ms | 8.9 ms |
+| A link, seven days | 19.7 ms | 18.3 ms | 20.1 ms |
+| A link, thirty days | 22.5 ms | 22.0 ms | 23.5 ms |
+| A link, ninety days | 26.7 ms | 26.2 ms | 27.8 ms |
+| The keys | 7.9 ms | 7.4 ms | 8.4 ms |
+| The status, seven days | 13.5 ms | 13.2 ms | 13.9 ms |
+| The status, 31 days | 21.2 ms | 19.7 ms | 21.6 ms |
 
 The other percentiles, each the median of the five runs, and the slowest
 answer of all five:
 
 | Page | 50th | 99th | 99.9th | Slowest answer |
 | --- | --- | --- | --- | --- |
-| The list of links | 2.5 ms | 4.6 ms | 4.9 ms | 9.3 ms |
-| A link, seven days | 6.1 ms | 15.2 ms | 18.4 ms | 46.7 ms |
-| A link, thirty days | 7.6 ms | 15.6 ms | 17.5 ms | 24.3 ms |
-| A link, ninety days | 10.2 ms | 22.0 ms | 22.5 ms | 103.8 ms |
-| The keys | 2.5 ms | 3.9 ms | 4.3 ms | 10.2 ms |
-| The status, seven days | 4.2 ms | 8.2 ms | 12.3 ms | 16.3 ms |
-| The status, 31 days | 4.8 ms | 13.7 ms | 17.1 ms | 23.6 ms |
+| The list of links | 6.8 ms | 10.6 ms | 11.2 ms | 13.3 ms |
+| A link, seven days | 15.4 ms | 22.2 ms | 23.8 ms | 26.7 ms |
+| A link, thirty days | 18.2 ms | 24.2 ms | 25.0 ms | 32.4 ms |
+| A link, ninety days | 22.6 ms | 27.5 ms | 27.8 ms | 32.5 ms |
+| The keys | 6.9 ms | 8.8 ms | 9.4 ms | 14.5 ms |
+| The status, seven days | 10.1 ms | 15.5 ms | 16.0 ms | 50.9 ms |
+| The status, 31 days | 11.8 ms | 22.9 ms | 23.3 ms | 31.1 ms |
 
 With 86 answers of a page in a run, its 99.9th percentile is in practice
 its slowest answer, and its 99th one of its two slowest: they say how far
@@ -236,7 +236,18 @@ the slowest went in a run, and no more.
 
 The page of a link is the one that costs: seven queries for its figures,
 of which the series and the three breakdowns read more rows the longer the
-period. At ninety days it answers in a twelfth of the objective.
+period. At ninety days it answers in under a seventh of the objective.
+
+These are the figures of a machine with nothing else to do, as the rules
+ask of a published figure, and they are not the lowest this machine gives.
+Five runs of 2026-11-27, with a browser in use, had a 95th percentile of
+16.6 ms for a link at ninety days and of 4.1 ms for the list of links. One
+run right after the five above, with four cores kept busy by loops that
+compute nothing, had 18.5 ms and 3.4 ms. At ten requests a second the
+processor has nothing to do between one request and the next, and it
+answers faster when something else keeps it awake: that points to how it
+saves power while idle, which was not measured. At a rate this low, a
+latency says as much about how the machine rests as about the code.
 
 ## What was not measured
 
