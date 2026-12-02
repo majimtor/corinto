@@ -34,7 +34,7 @@ RELEASE_COMPOSE := CORINTO_IMAGE=$(IMAGE):v$(RELEASE_VERSION) docker compose --p
 	--file deploy/compose.yaml --file deploy/compose.release.yaml
 
 .PHONY: up down seed test integration verify lint contract secrets docs image image-go-version \
-	release-image bench bench-smoke bench-break bench-replica e2e
+	release-image bench bench-smoke bench-break bench-replica bench-panel e2e
 .PHONY: up-release
 
 # The two stacks publish the same ports, so one starts only when the other
@@ -236,6 +236,14 @@ bench-smoke: deploy/.env
 # where. Run by hand, for the figure the plan asks for.
 bench-break: deploy/.env
 	K6_IMAGE=$(K6_IMAGE) bench/run.sh break
+
+# Measures the pages of the panel over the history of the seed, in a stack
+# of its own with the limits of the plan: a minute of them at a steady
+# rate. It fails when the 95th percentile of a page is over the 200 ms of
+# the objective (PLAN.md section 15). Five runs make a figure of
+# docs/benchmarks.md.
+bench-panel: deploy/.env
+	K6_IMAGE=$(K6_IMAGE) bench/panel.sh
 
 # Measures, five times, the memory the copy of the links takes in a
 # process: what it holds, and the most the process holds from the system
