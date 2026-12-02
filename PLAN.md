@@ -487,8 +487,9 @@ where the pages of the panel run through their handlers, two minutes, half
 a minute more than at the close of S1; and the unit tests a little over a
 minute, twice what they took then. That is a little over three and a half
 minutes more, against the six that the two layers of S2 add up to below.
-The end-to-end job depends on the package mirror of its runner: one of its
-twenty-three runs took twelve minutes, with the same half minute of tests.
+The end-to-end job depends on the package mirror of its runner: on
+2026-12-02 two of its runs took over ten minutes, with the same half
+minute of tests.
 
 | Layer | Domain failure it catches | Slice | CI |
 | --- | --- | --- | --- |
