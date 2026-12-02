@@ -519,14 +519,17 @@ tool.
 
 The image of ADR 0002 is published for each release, built for amd64 and
 arm64, so that a reader can start the system without compiling or
-emulating.
+emulating: `make up-release` starts the stack from the image of the last
+release.
 
 ## 14. Running, demonstrating and deploying
 
 **Running.** `make up` starts PostgreSQL, applies migrations, starts
 `redirect`, `api` and `worker`, and seeds the demo workspaces when there
 are none, with no external service and no account anywhere. `make seed`
-creates them again. There is no second mode with other components.
+creates them again. `make up-release` starts the same stack from the image
+of the last release in the place of a build. There is no second mode with
+other components.
 
 **In one click.** A Codespaces link opens the repository in a browser
 environment that already has Docker and runs the same command, with the
@@ -867,8 +870,9 @@ nothing dies, and some things go stale.
 Maintenance while active is estimated at two hours a month, mostly grouped
 dependency updates, with the time frame for critical vulnerabilities that
 the engineering rules set; a pause is declared in the README. A quarterly drill
-of under an hour clones the repository clean, runs `make verify` and records
-the date in `docs/known-issues.md`.
+of under an hour clones the repository clean, runs `make verify`, starts
+the last release from its image with `make up-release`, follows the tour
+of the README against it, and records the date in `docs/known-issues.md`.
 
 | What goes stale | What happens | What covers it |
 | --- | --- | --- |

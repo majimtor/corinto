@@ -1,0 +1,19 @@
+# deploy/compose.yaml with the image of a release in the place of one built
+# from source. `make up-release` gives Compose the two files, under a
+# project name of its own, and names the image: nothing is compiled.
+services:
+  migrate:
+    build: !reset null
+    image: &release ${CORINTO_IMAGE:?run make up-release, which names the image of the last release}
+
+  api:
+    build: !reset null
+    image: *release
+
+  redirect:
+    build: !reset null
+    image: *release
+
+  worker:
+    build: !reset null
+    image: *release

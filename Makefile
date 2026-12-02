@@ -24,8 +24,37 @@ REDIRECT_URL := http://127.0.0.1:8082
 REDIRECT_HEALTH_URL := http://127.0.0.1:8083
 WORKER_HEALTH_URL := http://127.0.0.1:8084
 
+# The last release, as the release tool writes it down, and the stack of
+# its image: the one of deploy/compose.yaml with that image in the place of
+# a build. It has a project name of its own, and so a database of its own:
+# the schema of a release is not the one of the code that came after it.
+RELEASE_VERSION := $(shell sed -n 's/.*"\.": *"\([^"]*\)".*/\1/p' .release-please-manifest.json)
+RELEASE_PROJECT := corinto-release
+RELEASE_COMPOSE := CORINTO_IMAGE=$(IMAGE):v$(RELEASE_VERSION) docker compose --project-name $(RELEASE_PROJECT) \
+	--file deploy/compose.yaml --file deploy/compose.release.yaml
+
 .PHONY: up down seed test integration verify lint contract secrets docs image image-go-version \
 	release-image bench bench-smoke bench-break bench-replica bench-panel e2e
+.PHONY: up-release
+
+# The two stacks publish the same ports, so one starts only when the other
+# is not up. Without this the start fails halfway, on a port that is taken.
+define unless-up
+@if [ -n "$$(docker compose --project-name $(1) ps --quiet 2>/dev/null)" ]; then \
+	echo "the stack $(1) is up, and it answers on the same ports: make down stops it, and deletes its data" >&2; \
+	exit 1; \
+fi
+endef
+
+# Waits until the three processes of a stack report ready.
+define wait-until-ready
+@curl --silent --show-error --fail --output /dev/null \
+	--retry 30 --retry-delay 1 --retry-all-errors $(HEALTH_URL)/readyz
+@curl --silent --show-error --fail --output /dev/null \
+	--retry 30 --retry-delay 1 --retry-all-errors $(REDIRECT_HEALTH_URL)/readyz
+@curl --silent --show-error --fail --output /dev/null \
+	--retry 30 --retry-delay 1 --retry-all-errors $(WORKER_HEALTH_URL)/readyz
+endef
 
 # Starts the whole system on this machine and waits until it reports ready.
 # The first start seeds two demo workspaces, with a history of ninety days
@@ -33,17 +62,28 @@ WORKER_HEALTH_URL := http://127.0.0.1:8084
 # only a hash of a key is stored. A later start leaves them as they are and
 # prints no key.
 up: deploy/.env
+	$(call unless-up,$(RELEASE_PROJECT))
 	$(COMPOSE) up --build --detach --wait
-	@curl --silent --show-error --fail --output /dev/null \
-		--retry 30 --retry-delay 1 --retry-all-errors $(HEALTH_URL)/readyz
-	@curl --silent --show-error --fail --output /dev/null \
-		--retry 30 --retry-delay 1 --retry-all-errors $(REDIRECT_HEALTH_URL)/readyz
-	@curl --silent --show-error --fail --output /dev/null \
-		--retry 30 --retry-delay 1 --retry-all-errors $(WORKER_HEALTH_URL)/readyz
+	$(wait-until-ready)
 	@echo "corinto is up; the panel and the API on $(API_URL), short links on $(REDIRECT_URL)"
 	@echo "health endpoints on $(HEALTH_URL), $(REDIRECT_HEALTH_URL) and $(WORKER_HEALTH_URL)"
 	@echo "the demo workspaces, with the key of each when this start seeded them:"
 	@$(COMPOSE) exec --no-TTY api /corinto seed --if-missing
+
+# Starts the same system from the image of the last release, which it
+# downloads, without compiling anything: what the image is published for
+# (PLAN.md section 13). It is the release that runs, not the code of this
+# clone, and it answers where `make up` does: one of the two is up at a time.
+# Between two releases the stack of this clone may ask of that image
+# something it does not have yet; at the commit of a release they are one.
+up-release: deploy/.env
+	$(call unless-up,$(COMPOSE_PROJECT))
+	$(RELEASE_COMPOSE) up --no-build --detach --wait
+	$(wait-until-ready)
+	@echo "corinto v$(RELEASE_VERSION) is up, from the image of that release, where make up has it: $(API_URL) and, for the short links, $(REDIRECT_URL)"
+	@echo "health endpoints on $(HEALTH_URL), $(REDIRECT_HEALTH_URL) and $(WORKER_HEALTH_URL)"
+	@echo "the demo workspaces, with the key of each when this start seeded them:"
+	@$(RELEASE_COMPOSE) exec --no-TTY api /corinto seed --if-missing
 
 # Deletes the demo workspaces and creates them again as the seed has them,
 # with new keys, which it prints once, and with their history, which takes
@@ -65,16 +105,18 @@ seed:
 		sleep 1; \
 	done
 
-# Stops the system and deletes its data. The stack is disposable: the next
-# `make up` starts from nothing.
+# Stops the system and deletes its data, whichever of the two starts it
+# came from. The stack is disposable: the next start is from nothing.
 down:
 	docker compose --project-name $(COMPOSE_PROJECT) down --volumes
+	docker compose --project-name $(RELEASE_PROJECT) down --volumes
 
 # The database password of the local stack, generated once per clone so that
 # no secret is ever versioned. A volume initialised with an earlier password
 # is dropped with it, because PostgreSQL would keep the old one.
 deploy/.env:
 	@docker compose --project-name $(COMPOSE_PROJECT) down --volumes >/dev/null 2>&1 || true
+	@docker compose --project-name $(RELEASE_PROJECT) down --volumes >/dev/null 2>&1 || true
 	@umask 077 && printf 'POSTGRES_PASSWORD=%s\n' \
 		"$$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > $@
 	@echo "generated $@ with a new database password"
