@@ -14,7 +14,7 @@ decision record in `docs/adr/`; rules that every change must follow are in
 
 Status of this document: version 1, 2026-11-14, written before the first
 line of application code and revised when a slice closes, last on
-2026-11-20 for S1. Every fact about a provider or a tool carries the date
+2026-12-02 for S2. Every fact about a provider or a tool carries the date
 it was checked; every estimate carries its assumptions.
 
 ## 1. Vision and success criterion
@@ -479,7 +479,13 @@ six runs on `main`: the unit tests with the race detector take about half
 a minute; the integration, contract and failure tests, which run in one
 job, a minute and a half together; and the load smoke under a minute and a
 half. That is three and a half minutes against the fourteen that the six
-layers of S1 add up to below.
+layers of S1 add up to below. Measured at the close of S2, the same way:
+the end-to-end job takes two and a half minutes; the job of the
+integration tests, where the pages of the panel run through their
+handlers, two minutes, half a minute more than at the close of S1; and the
+unit tests a little over a minute, twice what they took then. That is a
+little over three and a half minutes more, against the six that the two
+layers of S2 add up to below.
 
 | Layer | Domain failure it catches | Slice | CI |
 | --- | --- | --- | --- |
@@ -546,7 +552,9 @@ README names the local run first. This is 25 seconds under, so the README
 names the link first. The free allowance is charged to whoever opens the
 environment. The forwarded port is a proxy this project does not
 configure, and how it treats request headers is not documented, so S2
-checks that the demo entry works through it.
+checked that the demo entry works through it: it opened a session, with
+the cookie in its HTTPS form, and leaving ended it, in Chrome and Safari on
+2026-11-26 and in Firefox on 2026-12-02.
 
 **What a reader meets.** Demo workspaces with synthetic data, labelled as
 such; a short link that redirects; the panel with its series and its
@@ -668,7 +676,8 @@ comes from two catalogues, one file per language, embedded in the binary,
 and a small helper written with the standard library formats plurals,
 numbers and dates. The language is the first segment of the path, and the
 declared language of the page follows it. The cost is real: every string is
-two artefacts, an estimated 150 to 250 strings.
+two artefacts, an estimated 150 to 250 strings. At the close of S2 each
+catalogue holds 227.
 
 ## 17. Security, privacy and observability
 
@@ -770,16 +779,26 @@ estimated again at the ratio S1 measured, 0.43 of its estimate: 12 / 16 /
 also brings sessions, the synthetic history of the seed, tests in three
 browser engines and a manual review, which it did not measure.
 
+Revision of 2026-12-02, at the close of S2. S2 took about 19 real hours
+against a probable 16, and under its pessimistic 25: half of its first
+estimate, where S1 measured 0.43. About three of those hours went to what
+the estimate did not have: a pass with a screen reader that wrote down
+what it says, with the fixes that came out of it; the figures of the panel
+taken again on a machine left alone; and the start from the published
+image, which S1 had left to this slice. The later estimates are not
+multiplied again. It is one measurement, of a panel and its review, and S3
+is server code again.
+
 | Slice | Hours | Weeks at 10 h | Weeks at 5 h |
 | --- | --- | --- | --- |
 | S0 Foundations, closed | 8, against an estimate of 14 / 20 / 30 | 1 | 2 |
 | S1 Redirect and count, closed | 32, against an estimate of 52 / 74 / 110 | 3 | 6 |
-| S2 Panel and metrics | 12 / 16 / 25 | 1 / 2 / 3 | 2 / 3 / 5 |
+| S2 Panel and metrics, closed | 19, against an estimate of 12 / 16 / 25 | 2 | 4 |
 | S3 Inbound webhooks and launch | 14 / 22 / 34 | 1 / 2 / 3 | 3 / 4 / 7 |
-| **Up to launch** | **66 / 78 / 99** | **7 / 8 / 10** | **13 / 16 / 20** |
+| **Up to launch** | **73 / 81 / 93** | **7 / 8 / 9** | **15 / 16 / 19** |
 | S4 Outbound webhooks | 18 / 25 / 38 | 2 / 3 / 4 | 4 / 5 / 8 |
 | S5 Approximate unique clicks | 5 / 8 / 14 | 1 / 1 / 1 | 1 / 2 / 3 |
-| **Whole vision** | **89 / 111 / 151** | **9 / 11 / 15** | **18 / 22 / 30** |
+| **Whole vision** | **96 / 114 / 145** | **10 / 11 / 15** | **19 / 23 / 29** |
 | Public deployment, by trigger | 10 / 16 / 28 | 1 / 2 / 3 | 2 / 3 / 6 |
 
 S0 to S5 are the first stretch. The slices by trigger start when their
@@ -820,7 +839,8 @@ end-to-end path passes in Spanish with axe clean, the review is recorded,
 both catalogues verify, panel queries over the seed meet their objective,
 and the demo entry works in Chromium, Firefox and WebKit on the local run
 and through a Codespaces forwarded port. If the
-probable doubles, the browser breakdown moves to S3.
+probable doubles, the browser breakdown moves to S3. Closed on 2026-12-02
+in about 19 real hours, with the browser breakdown in it.
 
 **S3 Inbound webhooks and launch.** Sources, signed reception, the receipt
 log, conversions in the aggregates and the panel, and an action that sends
@@ -970,7 +990,7 @@ that can be checked in a type, a contract, a test, a build or a review.
 | Hours shared with Delfos | A slice exceeds its pessimistic estimate, or neither project closes a slice in a quarter | Alternate by whole slices; record real hours; the estimates were rescaled after S0 (section 18) |
 | Go is new to the maintainer | S0 closed under its optimistic estimate, so the review point of ADR 0003 did not fire. From here: a slice exceeds its pessimistic estimate | The real hours each slice records, against the rescaled estimates of section 18 |
 | Young OpenAPI 3.1 tooling in Go | The validation library, below version 1, changes its interface in an update, or stops being maintained | Its version is pinned and an update that breaks it fails the build; the other library of section 21 passed the same trial; ADR 0011 says when the choice is reopened |
-| A server-rendered panel in a language new to the maintainer | The check of ADR 0014 fails | Its fallback |
+| A server-rendered panel in a language new to the maintainer | The check of ADR 0014 came out, and S2 closed under its pessimistic estimate. From here: a screen that needs interaction a full page load cannot give | The condition that reopens ADR 0014 |
 | Infrastructure added for its own sake | A component enters without a measurement next to it | The admission rule of section 1 |
 | Evidence that goes stale | Screenshots or figures that no longer match the code | Screenshots come from the end-to-end run; figures are redone as ADR 0020 says |
 | Abuse and privacy never exercised | No public traffic reaches the system | Failure and limit tests; stated as a limit; the deployment slice |
