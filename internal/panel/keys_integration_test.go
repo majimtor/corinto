@@ -208,11 +208,14 @@ func TestTheFormIssuesAKeyAndShowsItOnce(t *testing.T) {
 		s.shows(t, "the form of a new key", answer, http.StatusOK, lang, "keys.new")
 		page := answer.Body.String()
 		for what, want := range map[string]string{
-			"where it is sent":        `<form method="post" action="/` + string(lang) + `/keys" novalidate>`,
-			"the name":                `<label for="name">` + s.text(t, lang, "keys.name") + "</label>",
-			"the scopes, as a group":  "<legend>" + s.text(t, lang, "keys.scopes") + "</legend>",
-			"a scope and what it is":  `<input type="checkbox" id="scope-links-write" name="scopes" value="links:write"><label for="scope-links-write"><code>links:write</code> ` + s.text(t, lang, "scope.links.write") + "</label>",
-			"the scope of the figure": `<code>metrics:read</code> ` + s.text(t, lang, "scope.metrics.read") + "</label>",
+			"where it is sent":          `<form method="post" action="/` + string(lang) + `/keys" novalidate>`,
+			"the name":                  `<label for="name">` + s.text(t, lang, "keys.name") + "</label>",
+			"the scopes, as a group":    "<legend>" + s.text(t, lang, "keys.scopes") + "</legend>",
+			"that the name is required": `name="name" value="" aria-required="true"`,
+			// The box is inside its label: with the box next to it, a screen
+			// reader said the label and something more that is not there.
+			"a scope and what it is":  `<label for="scope-links-write"><input type="checkbox" id="scope-links-write" name="scopes" value="links:write"><span><code>links:write</code> ` + s.text(t, lang, "scope.links.write") + "</span></label>",
+			"the scope of the figure": `<code>metrics:read</code> ` + s.text(t, lang, "scope.metrics.read") + "</span></label>",
 			"the expiry, in UTC":      `<p class="hint" id="expires_at-hint">` + s.text(t, lang, "keyform.expires.hint") + "</p>",
 			"its button":              `<button type="submit" class="primary">` + s.text(t, lang, "keyform.create") + "</button>",
 			"the way back":            `<a href="/` + string(lang) + `/keys">` + s.text(t, lang, "form.cancel") + "</a>",
@@ -228,6 +231,9 @@ func TestTheFormIssuesAKeyAndShowsItOnce(t *testing.T) {
 		}
 		if strings.Contains(page, `class="error"`) || strings.Contains(page, "aria-invalid") || strings.Contains(page, `role="alert"`) {
 			t.Errorf("the empty form in %q says that something is wrong", lang)
+		}
+		if requiredByTheBrowser.MatchString(page) || strings.Contains(page, "autofocus") {
+			t.Errorf("the empty form in %q has a field the browser holds as required, or takes the focus", lang)
 		}
 	}
 
@@ -345,11 +351,12 @@ func TestWhatIsWrongWithTheFormOfAKeyIsSaidNextToItsField(t *testing.T) {
 				t.Errorf("%s in %q = %d, want %d", c.what, lang, answer.Code, http.StatusUnprocessableEntity)
 			}
 			for what, want := range map[string]string{
-				"the title that says so":   "<title>" + s.text(t, lang, "form.error_mark") + " " + s.text(t, lang, "keys.new") + " · Corinto</title>",
-				"the count of problems":    `<h2 id="problems-title">` + escaped(counted(t, s, lang, 1)) + "</h2>",
-				"the way to the field":     `<li><a href="#` + c.field + `">` + said + "</a></li>",
-				"the problem by its field": `<p class="error" id="` + c.field + `-error">` + said + "</p>",
-				"the field described":      ` ` + c.field + `-error"`,
+				"the title that says so":      "<title>" + s.text(t, lang, "form.error_mark") + " " + s.text(t, lang, "keys.new") + " · Corinto</title>",
+				"the summary, with the focus": `<div class="problems" role="alert" aria-labelledby="problems-title" tabindex="-1" autofocus>`,
+				"the count of problems":       `<h2 id="problems-title">` + escaped(counted(t, s, lang, 1)) + "</h2>",
+				"the way to the field":        `<li><a href="#` + c.field + `">` + said + "</a></li>",
+				"the problem by its field":    `<p class="error" id="` + c.field + `-error">` + said + "</p>",
+				"the field described":         ` ` + c.field + `-error"`,
 			} {
 				if !strings.Contains(page, want) {
 					t.Errorf("%s in %q: the form does not show %s: no %q in it", c.what, lang, what, want)

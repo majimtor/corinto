@@ -128,9 +128,22 @@ test('the keyboard, the titles, the language, colour and the narrow screen', asy
   await test.step('what is wrong with a form is said in text, next to its field and to a screen reader', async () => {
     await page.goto('/es/links/new');
     await keyboard(page, 'link-form');
+    const field = page.getByLabel(text('form.destination.label'), { exact: true });
+    // Before anything is sent the field is said to be required and is not
+    // held as wrong. A field the browser holds as required is invalid for
+    // a screen reader while it is empty, so the form says it another way.
+    await expect(field).toHaveAttribute('aria-required', 'true');
+    expect(await field.getAttribute('required')).toBeNull();
+    expect(await field.getAttribute('aria-invalid')).toBeNull();
+    expect(await field.evaluate((input) => input.validity.valid)).toBe(true);
+    // Where the destinations of the workspace may lead is part of what
+    // describes the field, each place apart from the next.
+    await expect(field).toHaveAccessibleDescription(/https:\/\/www\.example\.com\/ https:\/\/www\.example\.org\//);
     await page.getByRole('button', { name: text('form.create') }).click();
     const wrong = text('error.destination.required');
-    const field = page.getByLabel(text('form.destination.label'), { exact: true });
+    // The summary of what is wrong has the focus when the answer loads: a
+    // screen reader starts there, and not at the top of the page.
+    await expect(page.getByRole('alert')).toBeFocused();
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await expect(field).toHaveAccessibleDescription(new RegExp(wrong.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     await expect(page.locator('#destination-error')).toHaveText(wrong);
@@ -145,6 +158,13 @@ test('the keyboard, the titles, the language, colour and the narrow screen', asy
     await keyboard(page, 'keys');
     await page.goto('/es/keys/new');
     await keyboard(page, 'key-form');
+    await expect(page.getByLabel(text('keys.name'), { exact: true })).toHaveAttribute('aria-required', 'true');
+    // The box of each scope is inside its label, and its name is the label
+    // alone: with the box next to its label, VoiceOver added to the name.
+    expect(await page.locator('.choice label input[type="checkbox"]').count()).toBe(3);
+    await expect(page.getByRole('checkbox', { name: /^links:read / })).not.toBeChecked();
+    await page.getByRole('button', { name: text('keyform.create') }).click();
+    await expect(page.getByRole('alert')).toBeFocused();
     await page.goto('/es/status');
     await expect(page).toHaveTitle(text('status.page_title', { days: 7 }) + site);
     await keyboard(page, 'status');
