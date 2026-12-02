@@ -34,7 +34,7 @@ key=cor_...   # one of the two keys that make up printed
 
 Without installing anything,
 [a codespace](https://codespaces.new/majimtor/corinto) has the system
-running a little over three minutes after it is opened, and `make seed`
+running about three minutes after it is opened, and `make seed`
 there prints an API key for each of its two demo workspaces. Its hours
 count against the free allowance of whoever opens it.
 

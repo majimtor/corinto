@@ -545,17 +545,18 @@ other components.
 environment that already has Docker and runs the same command, with the
 session cookie in its HTTPS form (section 9), since the browser reaches the
 panel over HTTPS. With the repository itself on the default two-core
-machine, it took 191 seconds from the start of the environment to the stack
-reporting ready: 54 to create the environment and 137 for `make up`, which
-downloads PostgreSQL, builds the image from source, starts the three
-processes and seeds, with ninety days of synthetic traffic (one run,
-2026-12-02, with the stack of S2). The two measurements before it were 155
-seconds with the stack of S1 (one run, 2026-11-20) and 164 with the
-database and the `api` process alone (one run, 2026-11-16). Each is one
-run, and a difference of a few seconds between two of them says nothing.
-Above three minutes, the README names the local run first. This is 11
-seconds over, so the README names the local run first. The free allowance
-is charged to whoever opens the
+machine, it took 191 and 174 seconds, in two runs, from the start of the
+environment to the stack reporting ready, 137 and 126 of them in `make up`,
+which downloads PostgreSQL, builds the image from source, starts the three
+processes and seeds, with ninety days of synthetic traffic (2026-12-02,
+with the stack of S2). The two measurements before them were 155 seconds
+with the stack of S1 (one run, 2026-11-20) and 164 with the database and
+the `api` process alone (one run, 2026-11-16). Two runs of one stack on one
+day are 17 seconds apart, so a difference of that size between two stacks
+says nothing. Above three minutes, the README names the local run first.
+One run is over and the other is under, and their mean, 183 seconds, is
+over, so the README names the local run first. The free allowance is
+charged to whoever opens the
 environment. The forwarded port is a proxy this project does not
 configure, and how it treats request headers is not documented, so S2
 checked that the demo entry works through it: it opened a session, with
