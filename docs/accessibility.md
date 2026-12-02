@@ -61,10 +61,12 @@ table follows that list.
 
 On 2026-11-30 the maintainer reported a session with VoiceOver in Safari
 26.1, on macOS 26.1, on the panel as the local stack serves it with the
-seed, in Spanish. It followed seven steps, written beforehand with what to
-listen for in each, and every one was reported as working as expected.
+seed, in Spanish. It went through the seven steps below, written
+beforehand with what there was to listen for in each, and found nothing
+that did not work. It was not exhaustive: the things of the list were not
+checked one by one, and something may have been missed.
 
-| Step | What was listened for |
+| Step | What there was to listen for |
 | --- | --- |
 | The door | The title of the page and the two buttons that enter a workspace, read with a Spanish voice |
 | The list of links | The headings and the links in the rotor; the column, said on moving from one cell of the table to another |
@@ -75,8 +77,9 @@ listen for in each, and every one was reported as working as expected.
 | Leaving | The button that ends the session |
 
 It is one session, by a person who knows the panel and does not depend on
-a screen reader. It says that the pages can be listened to and used with
-one, and not how they serve somebody who uses one every day.
+a screen reader. It says that the pages could be gone through with one. It
+does not say that each thing of the list is said as it should be, nor how
+the pages serve somebody who uses a screen reader every day.
 
 ## What does not conform
 
@@ -91,6 +94,9 @@ one, and not how they serve somebody who uses one every day.
 
 ## What was not checked
 
+- **What a screen reader says of each element.** The session above did
+  not check its list item by item, and nothing has recorded what VoiceOver
+  says at each step.
 - **Any other screen reader.** The session above was with VoiceOver in
   Safari. The pages were not listened to with NVDA, JAWS or TalkBack.
 - **Text spacing and zoom.** The pages were read at three widths, of which
