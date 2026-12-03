@@ -10,22 +10,18 @@ for what they measure, and signed webhooks in both directions.
 
 ## A tour
 
-The first slice is built: links, their redirect, an event for each access
-and the figures the events add up to, all of it through the API. The panel
-is the slice in progress: it has a door into the demo workspaces, the list
-of their links, the page of each, with the figures of the last seven,
-thirty or ninety days of synthetic traffic and three breakdowns of them,
-the forms that create, change and delete a link, the keys of the API,
-which a demo workspace issues and revokes there, and a status page that
-says what became of the events of each day.
-The webhooks come after it (PLAN.md section 18), so for now the tour is a
-handful of commands.
-
-Without installing anything,
-[a codespace](https://codespaces.new/majimtor/corinto) has the system
-running about two and a half minutes after it is opened, and `make seed`
-there prints an API key for each of its two demo workspaces. Its hours
-count against the free allowance of whoever opens it.
+The first two slices are built. The first is links, their redirect, an
+event for each access and the figures the events add up to, all of it
+through the API. The second is the panel, in Spanish and in English and
+with no script: a door into the demo workspaces, the list of their links,
+the page of each, with the figures of the last seven, thirty or ninety
+days of synthetic traffic and three breakdowns of them, the forms that
+create, change and delete a link, the keys of the API, which a demo
+workspace issues and revokes there, and a status page that says what
+became of the events of each day. The webhooks are the next slice (PLAN.md
+section 18). The tour is a handful of commands, and the panel, at
+`http://127.0.0.1:8080/` on a local run, shows what they did in the
+workspace the key belongs to.
 
 On a machine with Docker, `make` and `curl`, the first command below
 starts everything and prints the two keys, that once:
@@ -35,6 +31,12 @@ make up
 api=http://127.0.0.1:8080
 key=cor_...   # one of the two keys that make up printed
 ```
+
+Without installing anything,
+[a codespace](https://codespaces.new/majimtor/corinto) has the system
+running about three minutes after it is opened, and `make seed`
+there prints an API key for each of its two demo workspaces. Its hours
+count against the free allowance of whoever opens it.
 
 Create a link. A demo workspace takes destinations under
 `https://www.example.com/` and `https://www.example.org/` and no other.
