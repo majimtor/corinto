@@ -489,7 +489,8 @@ minute, twice what they took then. That is a little over three and a half
 minutes more, against the six that the two layers of S2 add up to below.
 The end-to-end job depends on the package mirror of its runner: on
 2026-12-02 two of its runs took over ten minutes, with the same half
-minute of tests.
+minute of tests. Since then every job has a time limit, ten minutes for
+this one: a run that stalls ends red and is run again.
 
 | Layer | Domain failure it catches | Slice | CI |
 | --- | --- | --- | --- |
