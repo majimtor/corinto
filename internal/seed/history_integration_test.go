@@ -281,7 +281,7 @@ func TestASecondSeedLeavesTheSameFiguresAndNothingOfTheFirst(t *testing.T) {
 		}
 		return counts
 	}
-	first, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, false, days)
+	first, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, false, days, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +290,7 @@ func TestASecondSeedLeavesTheSameFiguresAndNothingOfTheFirst(t *testing.T) {
 		t.Fatalf("after a seed that was stopped and one that was not, the aggregates hold %d figures and the history %d; they are not the same", len(figures), len(want))
 	}
 
-	second, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay.Add(3*time.Hour), false, days)
+	second, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay.Add(3*time.Hour), false, days, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestASecondSeedLeavesTheSameFiguresAndNothingOfTheFirst(t *testing.T) {
 // ask for.
 func TestAHistoryOfAFewDaysIsTheLastOfThem(t *testing.T) {
 	s := newStage(t)
-	seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, false, 5)
+	seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, false, 5, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

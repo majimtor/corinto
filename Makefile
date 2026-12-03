@@ -46,6 +46,17 @@ define unless-up
 fi
 endef
 
+# Says that the stack of `make up` is not up when a command that needs it
+# is asked for before it is. Without this the answer is the one of Docker,
+# that a service is not running, which does not say what to do. A codespace
+# gives its terminal while the stack is still starting.
+define only-when-up
+@if [ -z "$$(docker compose --project-name $(COMPOSE_PROJECT) ps --quiet --status running api 2>/dev/null)" ]; then \
+	echo "the stack of make up is not up: make up starts it. A codespace starts it by itself, and its creation log says when it is up" >&2; \
+	exit 1; \
+fi
+endef
+
 # Waits until the three processes of a stack report ready.
 define wait-until-ready
 @curl --silent --show-error --fail --output /dev/null \
@@ -60,7 +71,8 @@ endef
 # The first start seeds two demo workspaces, with a history of ninety days
 # that takes some seconds to write, and prints a key for each, this once:
 # only a hash of a key is stored. A later start leaves them as they are and
-# prints no key.
+# prints no key, and so does a start that meets `make seed` running, which
+# it waits for.
 up: deploy/.env
 	$(call unless-up,$(RELEASE_PROJECT))
 	$(COMPOSE) up --build --detach --wait
@@ -93,6 +105,7 @@ up-release: deploy/.env
 # answer: it is asked every second, and only a redirect that is still not
 # ready after half a minute is said to have failed.
 seed:
+	$(only-when-up)
 	$(COMPOSE) exec --no-TTY api /corinto seed
 	$(COMPOSE) restart redirect
 	@tries=0; \

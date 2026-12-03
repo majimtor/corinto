@@ -54,7 +54,7 @@ func newStage(t *testing.T) *stage {
 // history ask for it (history_integration_test.go).
 func (s *stage) run(t *testing.T, now time.Time) []Workspace {
 	t.Helper()
-	seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, now, false, 0)
+	seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, now, false, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,8 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	}
 }
 
-// One seed runs at a time. A second one does nothing and says why.
+// One seed runs at a time. A second one does nothing and says why, at
+// once: only the seed that starts with the system waits.
 func TestOneSeedRunsAtATime(t *testing.T) {
 	s := newStage(t)
 	other, err := s.pool.Acquire(t.Context())
@@ -382,7 +383,7 @@ func TestTheSeedStopsAtAnIdentifierAnotherWorkspaceHolds(t *testing.T) {
 // that: with a demo workspace there, whoever made it, nothing changes.
 func TestTheSeedDoesNothingWhenADemoWorkspaceIsThere(t *testing.T) {
 	s := newStage(t)
-	first, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0)
+	first, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0, 0)
 	if err != nil || len(first) != 2 || len(first[0].Links) != 10 || len(first[1].Links) != 6 {
 		t.Fatalf("on an empty database RunIfMissing = %+v, %v; want the two workspaces of the seed", first, err)
 	}
@@ -392,7 +393,7 @@ func TestTheSeedDoesNothingWhenADemoWorkspaceIsThere(t *testing.T) {
 	}
 	before := s.held(t, first[0].ID)
 
-	again, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay.Add(24*time.Hour), true, 0)
+	again, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay.Add(24*time.Hour), true, 0, 0)
 	if err != nil || again != nil {
 		t.Fatalf("with the demo workspaces there RunIfMissing = %+v, %v; want nothing done", again, err)
 	}
@@ -404,8 +405,13 @@ func TestTheSeedDoesNothingWhenADemoWorkspaceIsThere(t *testing.T) {
 			t.Errorf("the key of %s is refused after a seed that had nothing to do: %v", workspace.Name, err)
 		}
 	}
+}
 
-	// It waits for its turn like any other seed.
+// The seed that starts with the system waits for a seed that is running:
+// a start that meets a seed is not a failed start. When its turn comes the
+// demo workspaces are there, and it leaves them alone.
+func TestTheSeedThatStartsWithTheSystemWaitsForASeedThatIsRunning(t *testing.T) {
+	s := newStage(t)
 	other, err := s.pool.Acquire(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -414,8 +420,65 @@ func TestTheSeedDoesNothingWhenADemoWorkspaceIsThere(t *testing.T) {
 	if _, err := other.Exec(t.Context(), `SELECT pg_advisory_lock($1, $2)`, turnOfTheJobs, turnOfTheSeed); err != nil {
 		t.Fatal(err)
 	}
-	if seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0); !errors.Is(err, ErrBusy) || seeded != nil {
-		t.Errorf("with another seed running, RunIfMissing = %v, %v; want %v", seeded, err, ErrBusy)
+	type ended struct {
+		seeded []Workspace
+		err    error
+	}
+	starting := make(chan ended, 1)
+	go func() {
+		seeded, err := Run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, Options{OnlyIfMissing: true})
+		starting <- ended{seeded, err}
+	}()
+	// It asks for the turn several times and is still waiting.
+	select {
+	case end := <-starting:
+		t.Fatalf("with another seed running, the seed of a start ended at once: %v, %v", end.seeded, end.err)
+	case <-time.After(4 * turnAskedEvery):
+	}
+	// The seed that has the turn creates a demo workspace and ends.
+	if _, err := link.CreateWorkspace(t.Context(), s.pool, link.WorkspaceDraft{Name: "Sandbox", Demo: true, MaxLinks: 100, MaxKeys: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Exec(t.Context(), `SELECT pg_advisory_unlock($1, $2)`, turnOfTheJobs, turnOfTheSeed); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case end := <-starting:
+		if end.err != nil || end.seeded != nil {
+			t.Errorf("after the seed it waited for, the seed of a start = %v, %v; want nothing done", end.seeded, end.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the seed of a start did not end after the seed it waited for")
+	}
+	if workspaces := s.number(t, `SELECT count(*) FROM workspaces`); workspaces != 1 {
+		t.Errorf("there are %d workspaces after a seed that waited and had nothing to do, want the one that was there", workspaces)
+	}
+}
+
+// The wait has an end: a seed that never gives the turn back does not hold
+// a start for ever. It waits as long as it was told, creates nothing and
+// says why.
+func TestTheWaitForASeedThatIsRunningHasAnEnd(t *testing.T) {
+	s := newStage(t)
+	other, err := s.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Release()
+	if _, err := other.Exec(t.Context(), `SELECT pg_advisory_lock($1, $2)`, turnOfTheJobs, turnOfTheSeed); err != nil {
+		t.Fatal(err)
+	}
+	const wait = 3 * turnAskedEvery
+	asked := time.Now()
+	seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0, wait)
+	if !errors.Is(err, ErrBusy) || seeded != nil {
+		t.Errorf("with a seed that keeps the turn, the seed of a start = %v, %v; want %v", seeded, err, ErrBusy)
+	}
+	if waited := time.Since(asked); waited < wait {
+		t.Errorf("the seed of a start gave up after %v, before the %v it was told to wait", waited, wait)
+	}
+	if workspaces := s.number(t, `SELECT count(*) FROM workspaces`); workspaces != 0 {
+		t.Errorf("a seed that never had the turn created %d workspaces", workspaces)
 	}
 	if _, err := other.Exec(t.Context(), `SELECT pg_advisory_unlock($1, $2)`, turnOfTheJobs, turnOfTheSeed); err != nil {
 		t.Fatal(err)
@@ -431,7 +494,7 @@ func TestTheSeedThatStartsWithTheSystemLeavesAnyDemoWorkspaceAlone(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0); err != nil || seeded != nil {
+	if seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0, 0); err != nil || seeded != nil {
 		t.Fatalf("with a demo workspace there RunIfMissing = %+v, %v; want nothing done", seeded, err)
 	}
 	if workspaces := s.number(t, `SELECT count(*) FROM workspaces WHERE id = $1::uuid`, sandbox.ID); workspaces != 1 || s.number(t, `SELECT count(*) FROM workspaces`) != 1 {
@@ -442,7 +505,7 @@ func TestTheSeedThatStartsWithTheSystemLeavesAnyDemoWorkspaceAlone(t *testing.T)
 	if _, err := s.pool.Exec(t.Context(), `UPDATE workspaces SET demo = false WHERE id = $1::uuid`, sandbox.ID); err != nil {
 		t.Fatal(err)
 	}
-	if seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0); err != nil || len(seeded) != 2 {
+	if seeded, err := run(t.Context(), s.pool, s.links, s.keys, quiet, seedDay, true, 0, 0); err != nil || len(seeded) != 2 {
 		t.Errorf("with no demo workspace RunIfMissing = %+v, %v; want the two of the seed", seeded, err)
 	}
 }

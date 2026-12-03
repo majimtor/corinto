@@ -33,10 +33,11 @@ key=cor_...   # one of the two keys that make up printed
 ```
 
 Without installing anything,
-[a codespace](https://codespaces.new/majimtor/corinto) has the system
-running about three minutes after it is opened, and `make seed`
-there prints an API key for each of its two demo workspaces. Its hours
-count against the free allowance of whoever opens it.
+[a codespace](https://codespaces.new/majimtor/corinto) starts the system
+by itself and has it running about three minutes after it is opened.
+`make seed` there prints an API key for each of its two demo workspaces
+once the system is up, and says that it is not when asked before. Its
+hours count against the free allowance of whoever opens it.
 
 Create a link. A demo workspace takes destinations under
 `https://www.example.com/` and `https://www.example.org/` and no other.
