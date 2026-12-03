@@ -35,7 +35,7 @@ RELEASE_COMPOSE := CORINTO_IMAGE=$(IMAGE):v$(RELEASE_VERSION) docker compose --p
 
 .PHONY: up down seed test integration verify lint contract secrets docs image image-go-version \
 	release-image bench bench-smoke bench-break bench-replica bench-panel e2e
-.PHONY: up-release
+.PHONY: up-release job-limits
 
 # The two stacks publish the same ports, so one starts only when the other
 # is not up. Without this the start fails halfway, on a port that is taken.
@@ -151,11 +151,22 @@ e2e: up
 
 # Compiles everything and runs the static analysers, over the integration
 # tests too.
-lint:
+lint: job-limits
 	go build ./...
 	go vet -tags integration ./...
 	$(STATICCHECK) -tags integration ./...
 	$(GOLANGCI_LINT) run
+
+# Every job of a workflow has a time limit on the line after its runner
+# (docs/engineering-rules.md): a job that stalls ends in minutes, and not
+# after the six hours a runner gives it.
+job-limits:
+	@for workflow in .github/workflows/*.yml; do \
+		awk '/^    name: / { name = substr($$0, 11) } \
+			/^    runs-on: / { jobs++; if ((getline after) <= 0 || after !~ /^    timeout-minutes: [0-9]+$$/) { \
+				printf "%s: the job \"%s\" has no time limit after its runner\n", FILENAME, name; bad = 1 } } \
+			END { if (!jobs) { printf "%s: no job was found\n", FILENAME; bad = 1 } exit bad }' "$$workflow" >&2 || exit 1; \
+	done
 
 # Compares the contract of the API with the one of the last release, and
 # fails on a breaking change that contract/CHANGELOG.md does not announce,

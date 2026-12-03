@@ -127,6 +127,9 @@ code with the reason, and the rule is revisited.
   no time frame runs.
 - GitHub Actions are pinned to a commit SHA, run with the minimum
   permissions and never use `pull_request_target`.
+- Every job of a workflow has a time limit, `timeout-minutes`, on the line
+  after its runner: one that stalls ends red in minutes, and not after the
+  six hours a runner gives it. `make lint` fails on a job without one.
 
 ## Infrastructure and experimental technology
 
