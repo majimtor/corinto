@@ -14,7 +14,7 @@ decision record in `docs/adr/`; rules that every change must follow are in
 
 Status of this document: version 1, 2026-11-14, written before the first
 line of application code and revised when a slice closes, last on
-2026-12-02 for S2. Every fact about a provider or a tool carries the date
+2026-12-03 for S2. Every fact about a provider or a tool carries the date
 it was checked; every estimate carries its assumptions.
 
 ## 1. Vision and success criterion
@@ -787,7 +787,7 @@ estimated again at the ratio S1 measured, 0.43 of its estimate: 12 / 16 /
 also brings sessions, the synthetic history of the seed, tests in three
 browser engines and a manual review, which it did not measure.
 
-Revision of 2026-12-02, at the close of S2. S2 took about 21 real hours
+Revision of 2026-12-03, at the close of S2. S2 took about 21 real hours
 against a probable 16, and under its pessimistic 25: 0.55 of its first
 estimate, where S1 measured 0.43. About three of those hours went to what
 the estimate did not have: a pass with a screen reader that wrote down
@@ -847,7 +847,7 @@ end-to-end path passes in Spanish with axe clean, the review is recorded,
 both catalogues verify, panel queries over the seed meet their objective,
 and the demo entry works in Chromium, Firefox and WebKit on the local run
 and through a Codespaces forwarded port. If the
-probable doubles, the browser breakdown moves to S3. Closed on 2026-12-02
+probable doubles, the browser breakdown moves to S3. Closed on 2026-12-03
 in about 21 real hours, with the browser breakdown in it.
 
 **S3 Inbound webhooks and launch.** Sources, signed reception, the receipt
