@@ -10,6 +10,8 @@ entries of the last release are still under `Unreleased`.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-03)
+
 - The API is every path under `/v1/`, and the contract says so. A path
   outside it used to be answered `404` as Problem Details; the host now
   serves the panel there, as pages for a browser. No operation changes.
