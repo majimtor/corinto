@@ -27,6 +27,13 @@ const (
 	turnOfTheJobs = 0x636f7269
 	turnOfTheSeed = 2
 
+	// turnWait is how long the seed that starts with the system waits for
+	// a seed that is running, and turnAskedEvery how often it asks for the
+	// turn meanwhile. A seed writes its history in seconds; one that still
+	// has the turn after this long is not going to give it back.
+	turnWait       = 2 * time.Minute
+	turnAskedEvery = 250 * time.Millisecond
+
 	// keyName is the name of the key each demo workspace gets.
 	keyName = "Seed key"
 )
@@ -56,7 +63,9 @@ type Options struct {
 	// the system asks for: the first start seeds, and the ones after it
 	// leave the demo workspaces, and their keys, as they are. A demo
 	// workspace that a run left half made counts as one: a run without
-	// this makes it whole again.
+	// this makes it whole again. It waits for a seed that is running,
+	// since what that one creates is what it asks about: a start that
+	// meets a seed is not a failed start.
 	OnlyIfMissing bool
 	// WithoutHistory leaves the demo workspaces with their links and their
 	// keys, and no access to any of them. The load run asks for it: what
@@ -88,23 +97,28 @@ func Run(
 	if options.WithoutHistory {
 		days = 0
 	}
-	return run(ctx, pool, links, keys, logger, now, options.OnlyIfMissing, days)
+	var wait time.Duration
+	if options.OnlyIfMissing {
+		wait = turnWait
+	}
+	return run(ctx, pool, links, keys, logger, now, options.OnlyIfMissing, days, wait)
 }
 
-// run is Run with a history of a number of days: none leaves the demo
-// workspaces without one.
+// run is Run with a history of a number of days, where none leaves the
+// demo workspaces without one, and with how long it waits for a seed that
+// is running, where no time is not waiting at all.
 func run(
 	ctx context.Context, pool *pgxpool.Pool, links *link.Store, keys *auth.Keys, logger *slog.Logger,
-	now time.Time, onlyIfMissing bool, days int,
+	now time.Time, onlyIfMissing bool, days int, wait time.Duration,
 ) ([]Workspace, error) {
 	turn, err := pool.Acquire(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("take a connection for the seed: %w", err)
 	}
 	defer turn.Release()
-	var mine bool
-	if err := turn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1, $2)`, turnOfTheJobs, turnOfTheSeed).Scan(&mine); err != nil {
-		return nil, fmt.Errorf("ask for the turn of the seed: %w", err)
+	mine, err := takeTurn(ctx, turn, logger, wait)
+	if err != nil {
+		return nil, err
 	}
 	if !mine {
 		return nil, ErrBusy
@@ -149,6 +163,30 @@ func run(
 		seeded[i].Events = written[i]
 	}
 	return seeded, nil
+}
+
+// takeTurn asks for the turn of the seed on a connection, which holds it
+// from then on, and reports whether it got it. With a time to wait it asks
+// again until the turn is free or that time is over.
+func takeTurn(ctx context.Context, turn *pgxpool.Conn, logger *slog.Logger, wait time.Duration) (bool, error) {
+	until := time.Now().Add(wait)
+	for asked := 0; ; asked++ {
+		var mine bool
+		if err := turn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1, $2)`, turnOfTheJobs, turnOfTheSeed).Scan(&mine); err != nil {
+			return false, fmt.Errorf("ask for the turn of the seed: %w", err)
+		}
+		if mine || !time.Now().Before(until) {
+			return mine, nil
+		}
+		if asked == 0 {
+			logger.InfoContext(ctx, "another seed is running; waiting for it to end")
+		}
+		select {
+		case <-ctx.Done():
+			return false, fmt.Errorf("wait for the turn of the seed: %w", ctx.Err())
+		case <-time.After(turnAskedEvery):
+		}
+	}
 }
 
 // present reports whether the database has a demo workspace.

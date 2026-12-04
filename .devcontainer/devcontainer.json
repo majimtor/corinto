@@ -10,6 +10,11 @@
   // that the stack is up whenever the editor is.
   "postStartCommand": "make up",
 
+  // The editor opens when that command has ended, and not before. Its
+  // terminal would otherwise be there while the stack is still starting,
+  // for some minutes in which the stack answers no command.
+  "waitFor": "postStartCommand",
+
   // A browser reaches the panel of a codespace over HTTPS, through the
   // address of its forwarded port, so the session cookie takes its form for
   // HTTPS. deploy/compose.yaml reads the variable, and a local run leaves
