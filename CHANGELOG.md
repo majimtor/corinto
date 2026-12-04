@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/majimtor/corinto/compare/v0.2.0...v0.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **seed:** handle a seed asked for while the system starts ([#97](https://github.com/majimtor/corinto/issues/97)) ([bdfd0d8](https://github.com/majimtor/corinto/commit/bdfd0d8f28949fa4b9cdf216a36e047675879a86))
+
 ## [0.2.0](https://github.com/majimtor/corinto/compare/v0.1.0...v0.2.0) (2026-12-03)
 
 
