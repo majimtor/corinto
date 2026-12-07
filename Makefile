@@ -46,13 +46,19 @@ define unless-up
 fi
 endef
 
-# Says that the stack of `make up` is not up when a command that needs it
-# is asked for before it is. Without this the answer is the one of Docker,
-# that a service is not running, which does not say what to do. A codespace
-# gives its terminal while the stack is still starting.
-define only-when-up
-@if [ -z "$$(docker compose --project-name $(COMPOSE_PROJECT) ps --quiet --status running api 2>/dev/null)" ]; then \
-	echo "the stack of make up is not up: make up starts it. A codespace starts it by itself, and its creation log says when it is up" >&2; \
+# Names the stack that is up, of the two starts, in the shell variable
+# `stack`, for a command that works on either. It goes by the name of the
+# project, as `down` does. When neither is up it says so, and what starts
+# each. Without this the answer is the one of Docker, that a service is not
+# running, which does not say what to do. A codespace gives its terminal
+# while the stack is still starting.
+define the-stack-that-is-up
+if [ -n "$$(docker compose --project-name $(COMPOSE_PROJECT) ps --quiet --status running api 2>/dev/null)" ]; then \
+	stack=$(COMPOSE_PROJECT); \
+elif [ -n "$$(docker compose --project-name $(RELEASE_PROJECT) ps --quiet --status running api 2>/dev/null)" ]; then \
+	stack=$(RELEASE_PROJECT); \
+else \
+	echo "no stack is up: make up starts the one of this clone, and make up-release the one of the last release. A codespace starts the first by itself, and its creation log says when it is up" >&2; \
 	exit 1; \
 fi
 endef
@@ -99,15 +105,18 @@ up-release: deploy/.env
 
 # Deletes the demo workspaces and creates them again as the seed has them,
 # with new keys, which it prints once, and with their history, which takes
-# some seconds to write. The redirect is started again, because it answers
-# from its own copy of the links and would otherwise keep the ones that are
-# gone until it reads the whole copy again. While it starts it does not
-# answer: it is asked every second, and only a redirect that is still not
-# ready after half a minute is said to have failed.
+# some seconds to write. It works on the stack that is up, whichever start
+# it came from: on the one of a release the seed is the one of that
+# release. The redirect is started again, because it answers from its own
+# copy of the links and would otherwise keep the ones that are gone until
+# it reads the whole copy again. While it starts it does not answer: it is
+# asked every second, and only a redirect that is still not ready after
+# half a minute is said to have failed.
 seed:
-	$(only-when-up)
-	$(COMPOSE) exec --no-TTY api /corinto seed
-	$(COMPOSE) restart redirect
+	@$(the-stack-that-is-up); \
+	echo "the stack $$stack is up: its demo workspaces are created again"; \
+	docker compose --project-name $$stack exec --no-TTY api /corinto seed && \
+	docker compose --project-name $$stack restart redirect
 	@tries=0; \
 	until curl --silent --fail --output /dev/null $(REDIRECT_HEALTH_URL)/readyz; do \
 		tries=$$((tries + 1)); \
