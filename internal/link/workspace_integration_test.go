@@ -17,7 +17,7 @@ func TestCreateWorkspaceStoresWhatItIsGivenAndLockWorkspaceReadsItBack(t *testin
 	draft := link.WorkspaceDraft{
 		Name: "Acme", Demo: true, MayChooseAliases: true,
 		Allowed:  []string{"https://docs.example.com/guides"},
-		MaxLinks: 7, MaxKeys: 2,
+		MaxLinks: 7, MaxKeys: 2, MaxSources: 3,
 	}
 	created, err := link.CreateWorkspace(t.Context(), pool, draft)
 	if err != nil {
@@ -26,11 +26,11 @@ func TestCreateWorkspaceStoresWhatItIsGivenAndLockWorkspaceReadsItBack(t *testin
 	want := link.Workspace{
 		ID: created.ID, Name: "Acme", Demo: true, MayChooseAliases: true,
 		Allowed:  []link.AllowedPrefix{{Scheme: "https", Host: "docs.example.com", Path: "/guides"}},
-		MaxLinks: 7, MaxKeys: 2,
+		MaxLinks: 7, MaxKeys: 2, MaxSources: 3,
 	}
 	equal := func(a, b link.Workspace) bool {
 		return a.ID == b.ID && a.Name == b.Name && a.Demo == b.Demo && a.MayChooseAliases == b.MayChooseAliases &&
-			slices.Equal(a.Allowed, b.Allowed) && a.MaxLinks == b.MaxLinks && a.MaxKeys == b.MaxKeys
+			slices.Equal(a.Allowed, b.Allowed) && a.MaxLinks == b.MaxLinks && a.MaxKeys == b.MaxKeys && a.MaxSources == b.MaxSources
 	}
 	if created.ID == "" || !equal(created, want) {
 		t.Errorf("CreateWorkspace returned %+v, want %+v", created, want)
@@ -116,6 +116,7 @@ func TestCreateWorkspaceRefusesWhatCannotBeAWorkspace(t *testing.T) {
 		{"a name that is not text", link.WorkspaceDraft{Name: string([]byte{'a', 0xff})}, link.ErrWorkspaceName},
 		{"a negative quota of links", link.WorkspaceDraft{Name: "Acme", MaxLinks: -1}, link.ErrWorkspaceQuota},
 		{"a negative quota of keys", link.WorkspaceDraft{Name: "Acme", MaxKeys: -1}, link.ErrWorkspaceQuota},
+		{"a negative quota of sources", link.WorkspaceDraft{Name: "Acme", MaxSources: -1}, link.ErrWorkspaceQuota},
 		{"an entry with a query", link.WorkspaceDraft{Name: "Acme", Allowed: []string{"https://example.com/docs?page=1"}}, link.ErrAllowedPrefix},
 		{"an entry with a fragment", link.WorkspaceDraft{Name: "Acme", Allowed: []string{"https://example.com/docs#top"}}, link.ErrAllowedPrefix},
 		{"an entry without a scheme", link.WorkspaceDraft{Name: "Acme", Allowed: []string{"example.com/docs"}}, link.ErrDestinationScheme},
@@ -152,7 +153,7 @@ func TestAWorkspaceIsReadUnlessItIsBlockedOrIsNotThere(t *testing.T) {
 	pool := database(t)
 	store := link.NewStore(pool, redirectDomain, rand.Reader)
 	created, err := link.CreateWorkspace(t.Context(), pool, link.WorkspaceDraft{
-		Name: "Acme", Demo: true, MayChooseAliases: true, Allowed: []string{"https://docs.example.com/guides"}, MaxLinks: 7, MaxKeys: 2,
+		Name: "Acme", Demo: true, MayChooseAliases: true, Allowed: []string{"https://docs.example.com/guides"}, MaxLinks: 7, MaxKeys: 2, MaxSources: 3,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +163,7 @@ func TestAWorkspaceIsReadUnlessItIsBlockedOrIsNotThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	if read.ID != created.ID || read.Name != "Acme" || !read.Demo || !read.MayChooseAliases || !slices.Equal(read.Allowed, created.Allowed) ||
-		read.MaxLinks != 7 || read.MaxKeys != 2 {
+		read.MaxLinks != 7 || read.MaxKeys != 2 || read.MaxSources != 3 {
 		t.Errorf("the workspace read is %+v, want %+v", read, created)
 	}
 	// Reading holds nothing: the workspace is locked while it is read

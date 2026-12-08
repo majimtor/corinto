@@ -24,7 +24,7 @@ const operatorUsageText = `usage: corinto operator <action> [options]
 
 actions:
   create-workspace  --name NAME [--demo] [--aliases] [--allow PREFIX]...
-                    [--max-links N] [--max-keys N]
+                    [--max-links N] [--max-keys N] [--max-sources N]
   issue-key         --workspace ID --name NAME --scope SCOPE... [--expires TIME]
   revoke-key        --key ID
   block-link        --identifier IDENTIFIER
@@ -162,6 +162,7 @@ func parseCreateWorkspace(args []string, _ *environment) (action, error) {
 	set.Var(&allow, "allow", "")
 	maxLinks := set.Int("max-links", 0, "")
 	maxKeys := set.Int("max-keys", 0, "")
+	maxSources := set.Int("max-sources", 0, "")
 	if err := read(set, args, "name"); err != nil {
 		return nil, err
 	}
@@ -169,7 +170,7 @@ func parseCreateWorkspace(args []string, _ *environment) (action, error) {
 
 	// A quota that was not given takes its initial value, which for the
 	// links depends on whether the workspace is a demo.
-	draft.MaxLinks, draft.MaxKeys = limits.MaxLinks, limits.MaxKeys
+	draft.MaxLinks, draft.MaxKeys, draft.MaxSources = limits.MaxLinks, limits.MaxKeys, limits.MaxSources
 	if draft.Demo {
 		draft.MaxLinks = limits.MaxLinksDemo
 	}
@@ -179,6 +180,8 @@ func parseCreateWorkspace(args []string, _ *environment) (action, error) {
 			draft.MaxLinks = *maxLinks
 		case "max-keys":
 			draft.MaxKeys = *maxKeys
+		case "max-sources":
+			draft.MaxSources = *maxSources
 		}
 	})
 
@@ -196,9 +199,10 @@ func parseCreateWorkspace(args []string, _ *environment) (action, error) {
 				Allowed          []link.AllowedPrefix `json:"allowed_destinations"`
 				MaxLinks         int                  `json:"max_links"`
 				MaxKeys          int                  `json:"max_keys"`
+				MaxSources       int                  `json:"max_sources"`
 			}{
 				workspace.ID, workspace.Name, workspace.Demo, workspace.MayChooseAliases,
-				workspace.Allowed, workspace.MaxLinks, workspace.MaxKeys,
+				workspace.Allowed, workspace.MaxLinks, workspace.MaxKeys, workspace.MaxSources,
 			},
 			logged: []any{"workspace", workspace.ID},
 		}, nil
