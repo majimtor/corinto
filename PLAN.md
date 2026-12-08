@@ -816,6 +816,18 @@ image, which S1 had left to this slice. The later estimates are not
 multiplied again. It is one measurement, of a panel and its review, and S3
 is server code again.
 
+Revision of 2026-12-08, before S3 opens. What followed the close of S2
+took about 13 hours more, which its row below does not count: about 8 of
+working sessions, counted as its 21 were, and about 5 outside them,
+estimated high, in reviews, decisions and the runs in a codespace. They
+went to the release of the slice and its drill; to a time limit for every
+job of CI; to two faults of `make seed`, one when it is asked for while a
+codespace starts and one on the stack of a release, and to the patch
+release that carries their fixes; to three more measurements of the start
+of a codespace; to four dependency updates; and to the browser job, which
+no longer downloads its system packages on every run. The loose ends of
+S1 were not counted. The row of each slice is its hours up to its close.
+
 | Slice | Hours | Weeks at 10 h | Weeks at 5 h |
 | --- | --- | --- | --- |
 | S0 Foundations, closed | 8, against an estimate of 14 / 20 / 30 | 1 | 2 |
