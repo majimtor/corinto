@@ -146,7 +146,7 @@ data.
 release, which it downloads, with nothing to compile. What runs then is
 that release and not the code of the clone, so it lacks whatever came after
 it. The two starts answer on the same ports: one is up at a time, and
-`make down` stops either.
+`make down` stops either. `make seed` works on whichever of the two is up.
 
 ## Working on the repository
 
