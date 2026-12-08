@@ -490,7 +490,15 @@ minutes more, against the six that the two layers of S2 add up to below.
 The end-to-end job depends on the package mirror of its runner: on
 2026-12-02 two of its runs took over ten minutes, with the same half
 minute of tests. Since then every job has a time limit, ten minutes for
-this one: a run that stalls ends red and is run again.
+this one: a run that stalls ends red and is run again, as two were on
+2026-12-07. Since 2026-12-08 the job asks less of the mirror: a run keeps
+the system packages of the browsers, 138 MB of them, in the cache of
+Actions, and the next one downloads none and takes the same two and a
+half minutes. The mirror still serves the package indices, 14 MB; the
+packages that changed since they were kept, which happens again with each
+new image of the runner and each update of the browser tests; and all of
+them to a run that finds none kept, as the first one does after seven
+days without a run, when GitHub deletes the cache.
 
 | Layer | Domain failure it catches | Slice | CI |
 | --- | --- | --- | --- |
