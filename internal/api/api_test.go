@@ -2,12 +2,14 @@ package api
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +24,7 @@ import (
 	"github.com/majimtor/corinto/internal/ingest"
 	"github.com/majimtor/corinto/internal/link"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 // log is where a server under test writes while the test reads.
@@ -626,5 +629,51 @@ func TestTheBoundsOfTheContractAreTheBoundsOfTheReconciliation(t *testing.T) {
 	listed := document.Components.Schemas["IngestionStatus"].Value.Properties["days"].Value
 	if listed.MaxItems == nil || *listed.MaxItems != ingest.MaxDays || listed.MinItems != 1 {
 		t.Errorf("the status lists from %d to %v days in the contract, and the reconciliation from 1 to %d", listed.MinItems, listed.MaxItems, ingest.MaxDays)
+	}
+}
+
+// The same for a webhook source: the bound of its name, its states and the
+// form of its secret are written in the contract and in the sources, and
+// they are the same.
+func TestTheBoundsOfTheContractAreTheBoundsOfAWebhookSource(t *testing.T) {
+	document, err := contract.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas := document.Components.Schemas
+
+	name := schemas["WebhookSourceName"].Value
+	if name.MinLength != 1 || name.MaxLength == nil || *name.MaxLength != webhook.MaxSourceNameLength {
+		t.Errorf("the name of a source has from %d to %v characters in the contract, and from 1 to %d in the sources",
+			name.MinLength, name.MaxLength, webhook.MaxSourceNameLength)
+	}
+	want := []any{string(webhook.SourceActive), string(webhook.SourceDisabled)}
+	if got := schemas["WebhookSource"].Value.Properties["state"].Value.Enum; !slices.Equal(got, want) {
+		t.Errorf("a source is %v in the contract and %v in the sources", got, want)
+	}
+
+	// The secret is of the creation alone, and it is written there as a
+	// secret is written: whole, and nothing before it or after it.
+	if _, shown := schemas["WebhookSource"].Value.Properties["secret"]; shown {
+		t.Error("the contract shows a secret in a source that is read")
+	}
+	var form *regexp.Regexp
+	for _, part := range schemas["CreatedWebhookSource"].Value.AllOf {
+		if secret, has := part.Value.Properties["secret"]; has {
+			form = regexp.MustCompile(secret.Value.Pattern)
+		}
+	}
+	if form == nil {
+		t.Fatal("the contract has no secret in the source that is created")
+	}
+	for range 100 {
+		secret, err := webhook.NewSecret(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := secret.Text()
+		if !form.MatchString(text) || form.MatchString(text+"A") || form.MatchString("a"+text) || form.MatchString(text[:len(text)-1]) {
+			t.Fatal("the contract does not write the secret of a source as the sources write it")
+		}
 	}
 }

@@ -3,6 +3,7 @@ package webhook
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"encoding/base64"
 	"errors"
 	"fmt"
 )
@@ -28,11 +29,26 @@ const (
 var (
 	// ErrKeyLength means that the key given to seal with is not 32 bytes.
 	ErrKeyLength = errors.New("the key that seals the secrets is 32 bytes")
+	// ErrKeyText means that a key is not written as an installation gives
+	// it.
+	ErrKeyText = errors.New("the key that seals the secrets is 32 bytes written in standard base64, which is 44 characters")
 	// ErrSealed means that a sealed secret does not open: it was sealed
 	// under another key or for another owner, or it is not what was
 	// sealed.
 	ErrSealed = errors.New("the sealed secret does not open")
 )
+
+// ParseKey reads the key that seals the secrets as an installation gives
+// it: 32 bytes in standard base64, with its padding. The error says the
+// form and never what was given, because a key that is almost right is a
+// secret too.
+func ParseKey(written string) ([]byte, error) {
+	key, err := base64.StdEncoding.DecodeString(written)
+	if err != nil || len(key) != KeyBytes {
+		return nil, ErrKeyText
+	}
+	return key, nil
+}
 
 // A Sealer seals the secrets of the senders for the database and opens what
 // it sealed (PLAN.md section 6). The key is held by the processes and never

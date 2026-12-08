@@ -20,7 +20,9 @@ const (
 // offeredScopes are the scopes the form of a key offers: the ones an
 // operation of the API asks for today. A scope that nothing asks for yet
 // is not offered, and joins them with the first operation that does.
-var offeredScopes = []auth.Scope{auth.ScopeLinksRead, auth.ScopeLinksWrite, auth.ScopeMetricsRead}
+var offeredScopes = []auth.Scope{
+	auth.ScopeLinksRead, auth.ScopeLinksWrite, auth.ScopeMetricsRead, auth.ScopeWebhooksRead, auth.ScopeWebhooksWrite,
+}
 
 // The texts for what is wrong with the form of a key: what the form finds
 // by itself, and what the domain refuses.

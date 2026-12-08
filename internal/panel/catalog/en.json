@@ -200,6 +200,8 @@
   "scope.links.read": "Read the links",
   "scope.links.write": "Create, change and delete links",
   "scope.metrics.read": "Read the figures of the links and the status of the ingestion",
+  "scope.webhooks.read": "Read the webhook sources",
+  "scope.webhooks.write": "Create, disable, enable and delete webhook sources",
   "issued.title": "Key created",
   "issued.once": "Copy the key now: it is not shown again. Only a hash of its secret is kept, so nobody can recover it.",
   "issued.label": "Key",

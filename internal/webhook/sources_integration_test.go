@@ -213,7 +213,7 @@ func TestCreateRefusesWhatCannotBeASource(t *testing.T) {
 		want      error
 	}{
 		{"no name", owner, "", webhook.ErrSourceName},
-		{"a name of 81 characters", owner, strings.Repeat(wide, 81), webhook.ErrSourceName},
+		{"a name of 101 characters", owner, strings.Repeat(wide, 101), webhook.ErrSourceName},
 		{"a name with a line break", owner, "Checkout\nof the shop", webhook.ErrSourceName},
 		{"a name with a tab", owner, "Checkout\tof the shop", webhook.ErrSourceName},
 		{"a name that is not text", owner, string([]byte{'a', 0xff}), webhook.ErrSourceName},
@@ -245,8 +245,8 @@ func TestCreateRefusesWhatCannotBeASource(t *testing.T) {
 		t.Errorf("the refused creations stored %d sources", rows)
 	}
 
-	t.Run("a name of 80 characters is a name", func(t *testing.T) {
-		if _, _, err := sources.Create(t.Context(), owner, strings.Repeat(wide, 80)); err != nil {
+	t.Run("a name of 100 characters is a name", func(t *testing.T) {
+		if _, _, err := sources.Create(t.Context(), owner, strings.Repeat(wide, 100)); err != nil {
 			t.Errorf("err = %v, want none", err)
 		}
 	})

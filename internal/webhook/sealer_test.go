@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"testing"
@@ -239,5 +240,45 @@ func TestTheKeyThatSealsIsThirtyTwoBytes(t *testing.T) {
 	}
 	if _, err := NewSealer(drawn(t, 32)); err != nil {
 		t.Errorf("a key of 32 bytes: %v", err)
+	}
+}
+
+// An installation writes its key as 32 bytes in standard base64, with its
+// padding. Anything else is not a key, and one error says so for all of
+// it: an error that told what is wrong with a key would tell of the key.
+func TestAKeyIsReadAsThirtyTwoBytesInStandardBase64(t *testing.T) {
+	key := drawn(t, KeyBytes)
+	written := base64.StdEncoding.EncodeToString(key)
+	read, err := ParseKey(written)
+	if err != nil || !bytes.Equal(read, key) {
+		t.Fatalf("a key of 32 bytes in base64 is not read as its bytes: err = %v", err)
+	}
+	// Under the key that was read, what the key itself sealed opens.
+	secret, owner := drawnSecret(t)
+	if opened, err := sealerUnder(t, read).open(sealerUnder(t, key).seal(secret, owner), owner); err != nil || opened != secret {
+		t.Errorf("the key that was read does not open what the key sealed: %v", err)
+	}
+
+	// Bytes that the base64 of URLs writes with characters of its own.
+	high := bytes.Repeat([]byte{0xff}, KeyBytes)
+	if _, err := ParseKey(base64.StdEncoding.EncodeToString(high)); err != nil {
+		t.Fatalf("32 bytes of ones in standard base64: err = %v", err)
+	}
+	for name, given := range map[string]string{
+		"nothing":                        "",
+		"text that is not base64":        "the key of the installation",
+		"16 bytes":                       base64.StdEncoding.EncodeToString(drawn(t, 16)),
+		"31 bytes":                       base64.StdEncoding.EncodeToString(drawn(t, 31)),
+		"33 bytes":                       base64.StdEncoding.EncodeToString(drawn(t, 33)),
+		"twice 32 bytes":                 base64.StdEncoding.EncodeToString(drawn(t, 64)),
+		"32 bytes in hexadecimal":        hex.EncodeToString(key),
+		"32 bytes without the padding":   base64.RawStdEncoding.EncodeToString(key),
+		"32 bytes in the base64 of URLs": base64.URLEncoding.EncodeToString(high),
+		"a key and a character more":     written + "A",
+		"a key after a space":            " " + written,
+	} {
+		if read, err := ParseKey(given); !errors.Is(err, ErrKeyText) || read != nil {
+			t.Errorf("%s: got %v, want ErrKeyText and no key", name, err)
+		}
 	}
 }

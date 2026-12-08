@@ -35,7 +35,7 @@ RELEASE_COMPOSE := CORINTO_IMAGE=$(IMAGE):v$(RELEASE_VERSION) docker compose --p
 
 .PHONY: up down seed test integration verify lint contract secrets docs image image-go-version \
 	release-image bench bench-smoke bench-break bench-replica bench-panel e2e
-.PHONY: up-release job-limits arbiter-in-tests-alone
+.PHONY: up-release job-limits arbiter-in-tests-alone sealing-key
 
 # The two stacks publish the same ports, so one starts only when the other
 # is not up. Without this the start fails halfway, on a port that is taken.
@@ -79,7 +79,7 @@ endef
 # only a hash of a key is stored. A later start leaves them as they are and
 # prints no key, and so does a start that meets `make seed` running, which
 # it waits for.
-up: deploy/.env
+up: sealing-key
 	$(call unless-up,$(RELEASE_PROJECT))
 	$(COMPOSE) up --build --detach --wait
 	$(wait-until-ready)
@@ -94,7 +94,7 @@ up: deploy/.env
 # clone, and it answers where `make up` does: one of the two is up at a time.
 # Between two releases the stack of this clone may ask of that image
 # something it does not have yet; at the commit of a release they are one.
-up-release: deploy/.env
+up-release: sealing-key
 	$(call unless-up,$(COMPOSE_PROJECT))
 	$(RELEASE_COMPOSE) up --no-build --detach --wait
 	$(wait-until-ready)
@@ -142,6 +142,17 @@ deploy/.env:
 	@umask 077 && printf 'POSTGRES_PASSWORD=%s\n' \
 		"$$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > $@
 	@echo "generated $@ with a new database password"
+
+# The key the api process seals the secrets of the webhook sources under
+# (PLAN.md section 6): 32 random bytes in base64, generated once per clone
+# and kept next to the password, so that it is never versioned either. It
+# is added to a file that does not have it, which is a new one and one
+# that was generated before there was a key: what that file had stays as
+# it is.
+sealing-key: deploy/.env
+	@grep -q '^CORINTO_SECRETS_KEY=' deploy/.env || { \
+		printf 'CORINTO_SECRETS_KEY=%s\n' "$$(head -c 32 /dev/urandom | base64)" >> deploy/.env && \
+		echo "added to deploy/.env the key that seals the secrets of the webhook sources"; }
 
 # Runs the unit tests with the race detector, in random order and without the
 # test cache, so that a pass means the tests ran.
@@ -213,11 +224,11 @@ contract:
 # staged; this finds what got past it. The repository is mounted read-only
 # and marked safe, because the container runs as another user.
 #
-# Then it proves that the scan knows the API keys of this project, which
-# .gitleaks.toml adds to the scanner's own rules: a key made up on the spot
-# and never written anywhere is piped to the scanner and has to be found.
-# Exit code 3 means found; anything else fails, a configuration that does
-# not load included.
+# Then it proves that the scan knows the API keys and the webhook secrets
+# of this project, which .gitleaks.toml adds to the scanner's own rules:
+# one of each, made up on the spot and never written anywhere, is piped to
+# the scanner and has to be found. Exit code 3 means found; anything else
+# fails, a configuration that does not load included.
 secrets:
 	docker run --rm --volume "$(CURDIR):/repo:ro" \
 		--env GIT_CONFIG_COUNT=1 \
@@ -230,6 +241,12 @@ secrets:
 		>/dev/null 2>&1; \
 	test $$? -eq 3 || { echo "the secret scan does not find an API key of this project" >&2; exit 1; }
 	@echo "the secret scan finds an API key of this project"
+	@printf 'whsec_%s\n' "$$(head -c 32 /dev/urandom | base64)" | \
+	docker run --rm --interactive --volume "$(CURDIR)/.gitleaks.toml:/config.toml:ro" \
+		$(GITLEAKS_IMAGE) stdin --config /config.toml --redact --no-banner --exit-code 3 \
+		>/dev/null 2>&1; \
+	test $$? -eq 3 || { echo "the secret scan does not find the secret of a webhook source of this project" >&2; exit 1; }
+	@echo "the secret scan finds the secret of a webhook source of this project"
 
 # Lints every Markdown file with the configuration in .markdownlint-cli2.yaml.
 docs:
@@ -267,18 +284,18 @@ release-image: image-go-version
 # with the limits of the plan, and fails when an objective is missed: the
 # burst, ten minutes of it. It is what the figures of docs/benchmarks.md
 # are reproduced with, on a machine with nothing else to do (ADR 0020).
-bench: deploy/.env
+bench: sealing-key
 	K6_IMAGE=$(K6_IMAGE) bench/run.sh burst
 
 # The same scenario for a few seconds, with thresholds ten times as wide.
 # CI runs it: it says that the command works and that nothing got worse by
 # an order of magnitude, and it publishes nothing.
-bench-smoke: deploy/.env
+bench-smoke: sealing-key
 	K6_IMAGE=$(K6_IMAGE) bench/run.sh smoke
 
 # Raises the rate until the service time misses its objective, and says
 # where. Run by hand, for the figure the plan asks for.
-bench-break: deploy/.env
+bench-break: sealing-key
 	K6_IMAGE=$(K6_IMAGE) bench/run.sh break
 
 # Measures the pages of the panel over the history of the seed, in a stack
@@ -286,7 +303,7 @@ bench-break: deploy/.env
 # rate. It fails when the 95th percentile of a page is over the 200 ms of
 # the objective (PLAN.md section 15). Five runs make a figure of
 # docs/benchmarks.md.
-bench-panel: deploy/.env
+bench-panel: sealing-key
 	K6_IMAGE=$(K6_IMAGE) bench/panel.sh
 
 # Measures, five times, the memory the copy of the links takes in a

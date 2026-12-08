@@ -138,9 +138,9 @@ again, with new keys and their history written again.
 
 The command needs
 Docker, `make` and `curl`. It generates the database password of the stack
-in `deploy/.env`, which is never versioned; `.env.example` lists the
-variables the binary reads. `make down` stops the stack and deletes its
-data.
+and the key that seals the secrets of its webhook sources in `deploy/.env`,
+which is never versioned; `.env.example` lists the variables the binary
+reads. `make down` stops the stack and deletes its data.
 
 `make up-release` starts the same stack from the image of the last
 release, which it downloads, with nothing to compile. What runs then is
