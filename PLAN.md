@@ -493,12 +493,15 @@ minute of tests. Since then every job has a time limit, ten minutes for
 this one: a run that stalls ends red and is run again, as two were on
 2026-12-07. Since 2026-12-08 the job asks less of the mirror: a run keeps
 the system packages of the browsers, 138 MB of them, in the cache of
-Actions, and the next one downloads none and takes the same two and a
-half minutes. The mirror still serves the package indices, 14 MB; the
-packages that changed since they were kept, which happens again with each
-new image of the runner and each update of the browser tests; and all of
-them to a run that finds none kept, as the first one does after seven
-days without a run, when GitHub deletes the cache.
+Actions, and the next one downloads none. That saves the ten to thirty
+seconds of the download and no more: the first two runs that downloaded
+none took 2 min 31 s and 2 min 57 s, and the one before them, which
+downloaded them all, 2 min 39 s. The mirror still serves the package
+indices, 14 MB; the packages that changed since they were kept, which
+happens again with each new image of the runner and each update of the
+browser tests; and all of them to a run that finds none kept, as the
+first one does after seven days without a run, when GitHub deletes the
+cache.
 
 | Layer | Domain failure it catches | Slice | CI |
 | --- | --- | --- | --- |
