@@ -135,12 +135,44 @@ jobs:
           node-version-file: e2e/.node-version
           cache: npm
           cache-dependency-path: e2e/package-lock.json
+      # The system packages the browsers need come from the package mirror
+      # of the runner, and a mirror that stalls takes the job with it
+      # (PLAN.md section 12). A run keeps them for the next, which hands
+      # them to the package manager before it installs: it downloads the
+      # ones it lacks, and none when it has them all. They are kept again
+      # when the image of the runner or the lockfile of the browser tests
+      # changes, on top of the ones kept before.
+      - name: Read the version of the runner image
+        id: runner
+        run: echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Restore the system packages kept by an earlier run
+        id: packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-${{ steps.runner.outputs.image }}-${{ hashFiles('e2e/package-lock.json') }}
+          restore-keys: apt-
+      - name: Hand them to the package manager
+        run: |
+          mkdir -p ~/apt-archives
+          find ~/apt-archives -name '*.deb' \
+            -exec sudo cp --target-directory=/var/cache/apt/archives {} +
       # The whole path of the panel in Chromium, with axe on every page, and
       # the demo entry in Firefox and WebKit, against the stack that the
       # target starts. The flag installs what the browsers need of the
       # runner.
       - name: Run the browser tests against the local stack
         run: make e2e PLAYWRIGHT_DEPS=--with-deps
+      # What the package manager holds after the run, without the versions
+      # the mirror no longer offers. It fails when it holds nothing, so that
+      # the job does not go back to the mirror unnoticed.
+      - name: Keep the system packages for the next run
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get autoclean
+          rm -f ~/apt-archives/*.deb
+          cp /var/cache/apt/archives/*.deb ~/apt-archives/
+          du --summarize --human-readable ~/apt-archives
       # The pages as the run saw them, also when it failed.
       - name: Keep the screenshots of the run
         if: ${{ !cancelled() }}
