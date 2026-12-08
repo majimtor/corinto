@@ -546,19 +546,26 @@ other components.
 environment that already has Docker and runs the same command, with the
 session cookie in its HTTPS form (section 9), since the browser reaches the
 panel over HTTPS. With the repository itself on the default two-core
-machine, it took 191, 174, 185 and 178 seconds, in four runs, from the
-start of the environment to the stack reporting ready, between 126 and 137
-of them in `make up`, which downloads PostgreSQL, builds the image from
-source, starts the three processes and seeds, with ninety days of
-synthetic traffic (2026-12-02, with the stack of S2). The two measurements
-before them were 155 seconds with the stack of S1 (one run, 2026-11-20)
-and 164 with the database and the `api` process alone (one run,
-2026-11-16). Four runs of one stack on one day are up to 17 seconds apart,
-so a difference of that size between two stacks says nothing. Above three
-minutes, the README names the local run first. Two runs are over and two
-are under, and their mean, 182 seconds, and their median, 181, are over,
-so the README names the local run first. The free allowance is charged to
-whoever opens the
+machine, and with the stack of S2, it took 191, 174, 185 and 178 seconds
+in four runs on 2026-12-02, 136 in one on 2026-12-04, and 134 and 129 in
+two on 2026-12-08, from the start of the environment to the stack
+reporting ready. `make up`, which downloads PostgreSQL, builds the image
+from source, starts the three processes and seeds, with ninety days of
+synthetic traffic, took between 126 and 137 seconds of the first four and
+between 110 and 115 of the last three; what comes before it, the
+environment itself, took between 49 and 56 seconds in the first four and
+between 19 and 22 in the last three. The four runs of 2026-12-02 fell
+within the hours of an incident that the status page of GitHub had open
+that day, on Actions and webhooks, and the last three were made with none
+open; whether the incident is what slowed the four was not traced. The two
+measurements before them were 155 seconds with the stack of S1 (one run,
+2026-11-20) and 164 with the database and the `api` process alone (one
+run, 2026-11-16). Four runs of one stack on one day are up to 17 seconds
+apart, so a difference of that size between two stacks says nothing. Above
+three minutes, the README names the local run first. The mean of the seven
+runs, 161 seconds, and their median, 174, are under, and the three made
+with no incident open took 136 seconds or less, so the README names the
+codespace first. The free allowance is charged to whoever opens the
 environment. The forwarded port is a proxy this project does not
 configure, and how it treats request headers is not documented, so S2
 checked that the demo entry works through it: it opened a session, with
