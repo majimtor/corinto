@@ -36,8 +36,9 @@ type Workspace struct {
 	Allowed []AllowedPrefix
 	// The quotas. Each bounds what the workspace holds of one kind, and the
 	// package that owns the kind does the counting.
-	MaxLinks int
-	MaxKeys  int
+	MaxLinks   int
+	MaxKeys    int
+	MaxSources int
 }
 
 // WorkspaceDraft is what the operator gives to create a workspace. Allowed
@@ -51,6 +52,7 @@ type WorkspaceDraft struct {
 	Allowed          []string
 	MaxLinks         int
 	MaxKeys          int
+	MaxSources       int
 }
 
 // CreateWorkspace stores a new workspace and returns it. Creating one is
@@ -63,7 +65,7 @@ func CreateWorkspace(ctx context.Context, pool *pgxpool.Pool, draft WorkspaceDra
 		strings.ContainsFunc(draft.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return Workspace{}, ErrWorkspaceName
 	}
-	if draft.MaxLinks < 0 || draft.MaxKeys < 0 {
+	if draft.MaxLinks < 0 || draft.MaxKeys < 0 || draft.MaxSources < 0 {
 		return Workspace{}, ErrWorkspaceQuota
 	}
 	// Never nil, so that a workspace without a policy stores an empty list.
@@ -82,12 +84,12 @@ func CreateWorkspace(ctx context.Context, pool *pgxpool.Pool, draft WorkspaceDra
 
 	workspace := Workspace{
 		Name: draft.Name, Demo: draft.Demo, MayChooseAliases: draft.MayChooseAliases,
-		Allowed: allowed, MaxLinks: draft.MaxLinks, MaxKeys: draft.MaxKeys,
+		Allowed: allowed, MaxLinks: draft.MaxLinks, MaxKeys: draft.MaxKeys, MaxSources: draft.MaxSources,
 	}
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO workspaces (name, demo, may_choose_aliases, allowed_destinations, max_links, max_keys)
-		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		draft.Name, draft.Demo, draft.MayChooseAliases, allowlist, draft.MaxLinks, draft.MaxKeys,
+		`INSERT INTO workspaces (name, demo, may_choose_aliases, allowed_destinations, max_links, max_keys, max_sources)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		draft.Name, draft.Demo, draft.MayChooseAliases, allowlist, draft.MaxLinks, draft.MaxKeys, draft.MaxSources,
 	).Scan(&workspace.ID); err != nil {
 		return Workspace{}, fmt.Errorf("insert the workspace: %w", err)
 	}
@@ -140,7 +142,7 @@ func (s *Store) Workspace(ctx context.Context, workspaceID string) (Workspace, e
 }
 
 // workspaceColumns are the columns scanWorkspace reads, in its order.
-const workspaceColumns = `id, name, state, demo, may_choose_aliases, allowed_destinations, max_links, max_keys`
+const workspaceColumns = `id, name, state, demo, may_choose_aliases, allowed_destinations, max_links, max_keys, max_sources`
 
 // scanWorkspace reads a workspace from a row of workspaceColumns. No row
 // is a workspace that does not exist, and a row of a blocked workspace is
@@ -152,7 +154,7 @@ func scanWorkspace(row pgx.Row) (Workspace, error) {
 		allowlist []byte
 	)
 	err := row.Scan(&workspace.ID, &workspace.Name, &state, &workspace.Demo, &workspace.MayChooseAliases,
-		&allowlist, &workspace.MaxLinks, &workspace.MaxKeys)
+		&allowlist, &workspace.MaxLinks, &workspace.MaxKeys, &workspace.MaxSources)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Workspace{}, ErrWorkspaceNotFound
 	}

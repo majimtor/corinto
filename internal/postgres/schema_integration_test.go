@@ -108,7 +108,7 @@ func TestTheSchemaKeepsTheRulesOfALink(t *testing.T) {
 
 	var workspace string
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO workspaces (name, max_links, max_keys) VALUES ('Acme', 1000, 10) RETURNING id`).Scan(&workspace); err != nil {
+		`INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 1000, 10, 5) RETURNING id`).Scan(&workspace); err != nil {
 		t.Fatal(err)
 	}
 	const insert = `INSERT INTO links (workspace_id, domain, identifier, destination, resolved_destination)
@@ -169,11 +169,12 @@ func TestTheSchemaKeepsTheRulesOfAWorkspace(t *testing.T) {
 		name string
 		sql  string
 	}{
-		{"a state outside the two", `INSERT INTO workspaces (name, max_links, max_keys, state) VALUES ('Acme', 10, 10, 'paused')`},
-		{"an empty name", `INSERT INTO workspaces (name, max_links, max_keys) VALUES ('', 10, 10)`},
-		{"a negative quota of links", `INSERT INTO workspaces (name, max_links, max_keys) VALUES ('Acme', -1, 10)`},
-		{"a negative quota of keys", `INSERT INTO workspaces (name, max_links, max_keys) VALUES ('Acme', 10, -1)`},
-		{"an allowlist that is not a list", `INSERT INTO workspaces (name, max_links, max_keys, allowed_destinations) VALUES ('Acme', 10, 10, '{}')`},
+		{"a state outside the two", `INSERT INTO workspaces (name, max_links, max_keys, max_sources, state) VALUES ('Acme', 10, 10, 5, 'paused')`},
+		{"an empty name", `INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('', 10, 10, 5)`},
+		{"a negative quota of links", `INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', -1, 10, 5)`},
+		{"a negative quota of keys", `INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 10, -1, 5)`},
+		{"a negative quota of sources", `INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 10, 10, -1)`},
+		{"an allowlist that is not a list", `INSERT INTO workspaces (name, max_links, max_keys, max_sources, allowed_destinations) VALUES ('Acme', 10, 10, 5, '{}')`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -190,7 +191,7 @@ func TestTheSchemaKeepsTheRulesOfAKey(t *testing.T) {
 
 	var workspace string
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO workspaces (name, max_links, max_keys) VALUES ('Acme', 1000, 10) RETURNING id`).Scan(&workspace); err != nil {
+		`INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 1000, 10, 5) RETURNING id`).Scan(&workspace); err != nil {
 		t.Fatal(err)
 	}
 	// The hash of no secret: 32 bytes of zeros.
@@ -231,7 +232,7 @@ func TestTheSchemaKeepsTheRulesOfASession(t *testing.T) {
 
 	var workspace string
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO workspaces (name, max_links, max_keys) VALUES ('Acme', 1000, 10) RETURNING id`).Scan(&workspace); err != nil {
+		`INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 1000, 10, 5) RETURNING id`).Scan(&workspace); err != nil {
 		t.Fatal(err)
 	}
 	// The hash of no token: a byte repeated 32 times. A session opened an
@@ -264,5 +265,59 @@ func TestTheSchemaKeepsTheRulesOfASession(t *testing.T) {
 				t.Errorf("code = %s, want %s", code, c.want)
 			}
 		})
+	}
+}
+
+func TestTheSchemaKeepsTheRulesOfASource(t *testing.T) {
+	pool := migrated(t)
+	ctx := t.Context()
+
+	var workspace string
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 1000, 10, 5) RETURNING id`).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	// What no secret is sealed as: the byte of the version and then a byte
+	// repeated. A source created an hour ago, whose state changed so long
+	// after.
+	const insert = `INSERT INTO webhook_sources (workspace_id, name, state, sealed_secret, created_at, updated_at)
+		VALUES ($1, $2, $3, decode($4 || repeat('00', $5), 'hex'),
+		        now() - interval '1 hour', now() - interval '1 hour' + make_interval(secs => $6))`
+	for _, state := range []string{"active", "disabled"} {
+		if _, err := pool.Exec(ctx, insert, workspace, "Checkout", state, "01", 60, 60.0); err != nil {
+			t.Fatalf("a source within the rules that is %s: %v", state, err)
+		}
+	}
+
+	cases := []struct {
+		name      string
+		workspace string
+		source    string
+		state     string
+		version   string
+		rest      int
+		changedAt float64
+		want      string
+	}{
+		{"an empty name", workspace, "", "active", "01", 60, 60, checkViolation},
+		{"a state outside the two", workspace, "Checkout", "deleted", "01", 60, 60, checkViolation},
+		{"a sealed secret one byte short", workspace, "Checkout", "active", "01", 59, 60, checkViolation},
+		{"a sealed secret one byte long", workspace, "Checkout", "active", "01", 61, 60, checkViolation},
+		{"a way of sealing that there is not", workspace, "Checkout", "active", "02", 60, 60, checkViolation},
+		{"no way of sealing", workspace, "Checkout", "active", "00", 60, 60, checkViolation},
+		{"a change before it was created", workspace, "Checkout", "active", "01", 60, -1, checkViolation},
+		{"a workspace that does not exist", "00000000-0000-7000-8000-000000000000", "Checkout", "active", "01", 60, 60, foreignKeyViolation},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if code := violation(t, pool, insert, c.workspace, c.source, c.state, c.version, c.rest, c.changedAt); code != c.want {
+				t.Errorf("code = %s, want %s", code, c.want)
+			}
+		})
+	}
+
+	// A workspace that holds a source is not deleted from under it.
+	if code := violation(t, pool, `DELETE FROM workspaces WHERE id = $1`, workspace); code != foreignKeyViolation {
+		t.Errorf("deleting a workspace with sources: code = %s, want %s", code, foreignKeyViolation)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/majimtor/corinto/internal/limits"
 	"github.com/majimtor/corinto/internal/link"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 const (
@@ -223,6 +224,9 @@ func forget(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := auth.DeleteDemoKeys(ctx, tx, id); err != nil {
 			return err
 		}
+		if err := webhook.DeleteDemoSources(ctx, tx, id); err != nil {
+			return err
+		}
 		// Whoever was in the panel of the workspace is out of it: the
 		// workspace they entered is about to be gone.
 		if _, err := auth.CloseSessions(ctx, tx, id); err != nil {
@@ -243,7 +247,7 @@ func forget(ctx context.Context, pool *pgxpool.Pool) error {
 func plant(ctx context.Context, pool *pgxpool.Pool, links *link.Store, keys *auth.Keys, demo demo, day time.Time) (Workspace, field, error) {
 	workspace, err := link.CreateWorkspace(ctx, pool, link.WorkspaceDraft{
 		Name: demo.name, Demo: true, MayChooseAliases: true, Allowed: allowed,
-		MaxLinks: limits.MaxLinksDemo, MaxKeys: limits.MaxKeys,
+		MaxLinks: limits.MaxLinksDemo, MaxKeys: limits.MaxKeys, MaxSources: limits.MaxSources,
 	})
 	if err != nil {
 		return Workspace{}, field{}, err

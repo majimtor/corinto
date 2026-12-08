@@ -45,7 +45,7 @@ func workspace(t *testing.T, pool *pgxpool.Pool, maxKeys int) string {
 	t.Helper()
 	var id string
 	err := pool.QueryRow(t.Context(),
-		`INSERT INTO workspaces (name, max_links, max_keys) VALUES ('Acme', 1000, $1) RETURNING id`, maxKeys).Scan(&id)
+		`INSERT INTO workspaces (name, max_links, max_keys, max_sources) VALUES ('Acme', 1000, $1, 5) RETURNING id`, maxKeys).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +506,7 @@ func TestIssueRefusesWhatCannotBeAKey(t *testing.T) {
 	owner := workspace(t, pool, 10)
 	var blocked string
 	if err := pool.QueryRow(t.Context(),
-		`INSERT INTO workspaces (name, max_links, max_keys, state) VALUES ('Acme', 1000, 10, 'blocked') RETURNING id`,
+		`INSERT INTO workspaces (name, max_links, max_keys, max_sources, state) VALUES ('Acme', 1000, 10, 5, 'blocked') RETURNING id`,
 	).Scan(&blocked); err != nil {
 		t.Fatal(err)
 	}

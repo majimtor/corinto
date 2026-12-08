@@ -88,7 +88,7 @@ func TestTheOperatorCreatesAWorkspaceAndIssuesAndRevokesItsKey(t *testing.T) {
 	workspace := printed(t, env, "create-workspace", "--name", "Acme")
 	want := map[string]any{
 		"id": workspace["id"], "name": "Acme", "demo": false, "may_choose_aliases": false,
-		"allowed_destinations": []any{}, "max_links": 1000.0, "max_keys": 10.0,
+		"allowed_destinations": []any{}, "max_links": 1000.0, "max_keys": 10.0, "max_sources": 5.0,
 	}
 	for field, value := range want {
 		if got := workspace[field]; !equalJSON(got, value) {
@@ -164,17 +164,17 @@ func TestTheOperatorGivesAWorkspaceItsQuotasAndItsPolicy(t *testing.T) {
 	env, pool := migrated(t)
 
 	demo := printed(t, env, "create-workspace", "--name", "Demo", "--demo")
-	if demo["demo"] != true || demo["max_links"] != 100.0 || demo["max_keys"] != 10.0 {
-		t.Errorf("a demo workspace without quotas is %v, want 100 links and 10 keys", demo)
+	if demo["demo"] != true || demo["max_links"] != 100.0 || demo["max_keys"] != 10.0 || demo["max_sources"] != 5.0 {
+		t.Errorf("a demo workspace without quotas is %v, want 100 links, 10 keys and 5 sources", demo)
 	}
 
-	chosen := printed(t, env, "create-workspace", "--name", "Acme", "--aliases", "--max-links", "0", "--max-keys", "3",
+	chosen := printed(t, env, "create-workspace", "--name", "Acme", "--aliases", "--max-links", "0", "--max-keys", "3", "--max-sources", "2",
 		"--allow", "HTTPS://Docs.Example.com:443/guides", "--allow", "https://example.org")
 	allowed := []any{
 		map[string]any{"scheme": "https", "host": "docs.example.com", "path": "/guides"},
 		map[string]any{"scheme": "https", "host": "example.org", "path": "/"},
 	}
-	if chosen["may_choose_aliases"] != true || chosen["max_links"] != 0.0 || chosen["max_keys"] != 3.0 ||
+	if chosen["may_choose_aliases"] != true || chosen["max_links"] != 0.0 || chosen["max_keys"] != 3.0 || chosen["max_sources"] != 2.0 ||
 		!equalJSON(chosen["allowed_destinations"], allowed) {
 		t.Errorf("the workspace printed is %v", chosen)
 	}
@@ -183,19 +183,20 @@ func TestTheOperatorGivesAWorkspaceItsQuotasAndItsPolicy(t *testing.T) {
 	var (
 		aliases            bool
 		maxLinks, maxKeys  int
+		maxSources         int
 		entries            int
 		state, firstPrefix string
 	)
 	if err := pool.QueryRow(t.Context(),
-		`SELECT may_choose_aliases, max_links, max_keys, jsonb_array_length(allowed_destinations),
+		`SELECT may_choose_aliases, max_links, max_keys, max_sources, jsonb_array_length(allowed_destinations),
 		        state, allowed_destinations -> 0 ->> 'host'
 		   FROM workspaces WHERE id = $1`, chosen["id"],
-	).Scan(&aliases, &maxLinks, &maxKeys, &entries, &state, &firstPrefix); err != nil {
+	).Scan(&aliases, &maxLinks, &maxKeys, &maxSources, &entries, &state, &firstPrefix); err != nil {
 		t.Fatal(err)
 	}
-	if !aliases || maxLinks != 0 || maxKeys != 3 || entries != 2 || state != "active" || firstPrefix != "docs.example.com" {
-		t.Errorf("the row is aliases %v, %d links, %d keys, %d entries, %s, %s",
-			aliases, maxLinks, maxKeys, entries, state, firstPrefix)
+	if !aliases || maxLinks != 0 || maxKeys != 3 || maxSources != 2 || entries != 2 || state != "active" || firstPrefix != "docs.example.com" {
+		t.Errorf("the row is aliases %v, %d links, %d keys, %d sources, %d entries, %s, %s",
+			aliases, maxLinks, maxKeys, maxSources, entries, state, firstPrefix)
 	}
 }
 

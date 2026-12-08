@@ -22,6 +22,10 @@ const (
 	// It bounds the credentials in force that a workspace has to keep track
 	// of.
 	MaxKeys = 10
+	// MaxSources is how many webhook sources a workspace holds, disabled
+	// ones counted. Each is an endpoint that takes messages from outside
+	// and a secret that has to be kept.
+	MaxSources = 5
 )
 
 // What the server of the API allows a request. A client that is slower or

@@ -25,6 +25,7 @@ import (
 	"github.com/majimtor/corinto/internal/postgres"
 	"github.com/majimtor/corinto/internal/postgres/postgrestest"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 func TestMain(m *testing.M) { postgrestest.Main(m) }
@@ -47,6 +48,21 @@ func newStage(t *testing.T) *stage {
 		t.Fatal(err)
 	}
 	return &stage{pool: pool, links: link.NewStore(pool, "go.example.dev", rand.Reader), keys: auth.NewKeys(pool, rand.Reader)}
+}
+
+// sources returns the webhook sources of the database, sealed under a key
+// drawn for the test.
+func (s *stage) sources(t *testing.T) *webhook.Sources {
+	t.Helper()
+	key := make([]byte, webhook.KeyBytes)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	sealer, err := webhook.NewSealer(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return webhook.NewSources(s.pool, sealer, rand.Reader)
 }
 
 // run seeds the demo workspaces without a history: most of these tests are
@@ -75,7 +91,7 @@ func (s *stage) number(t *testing.T, query string, arguments ...any) int64 {
 
 // The tables a workspace has rows in, in the order in which a count of
 // them is written down.
-var tables = []string{"links", "api_keys", "event_inbox", "link_hourly", "link_daily_dimension", "pipeline_counters", "sessions"}
+var tables = []string{"links", "api_keys", "event_inbox", "link_hourly", "link_daily_dimension", "pipeline_counters", "sessions", "webhook_sources"}
 
 // held returns how many rows a workspace has in each table.
 func (s *stage) held(t *testing.T, workspaceID string) []int64 {
@@ -133,9 +149,10 @@ func TestTheSeedCreatesTheDemoWorkspacesWithTheirLinksAndAKeyEach(t *testing.T) 
 		// A demo, which may choose the identifiers of its links, with the
 		// list of where they may lead and the quotas of one.
 		if ok := s.number(t, `SELECT count(*) FROM workspaces WHERE id = $1::uuid AND name = $2 AND demo AND may_choose_aliases
-		                         AND state = 'active' AND allowed_destinations = $5::jsonb AND max_links = $3 AND max_keys = $4`,
+		                         AND state = 'active' AND allowed_destinations = $5::jsonb AND max_links = $3 AND max_keys = $4
+		                         AND max_sources = $6`,
 			workspace.ID, workspace.Name, limits.MaxLinksDemo, limits.MaxKeys,
-			`[{"scheme":"https","host":"www.example.com","path":"/"},{"scheme":"https","host":"www.example.org","path":"/"}]`); ok != 1 {
+			`[{"scheme":"https","host":"www.example.com","path":"/"},{"scheme":"https","host":"www.example.org","path":"/"}]`, limits.MaxSources); ok != 1 {
 			t.Errorf("%s is not stored as a demo workspace with its list of destinations and its quotas", workspace.Name)
 		}
 		// The list is the one of the workspace, not only of the seed: a
@@ -195,8 +212,13 @@ func TestTheSeedCreatesTheDemoWorkspacesWithTheirLinksAndAKeyEach(t *testing.T) 
 func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	s := newStage(t)
 	// A workspace that is not a demo, with everything a workspace can
-	// have: links, a key, events, aggregates and counts.
-	ordinary, err := link.CreateWorkspace(t.Context(), s.pool, link.WorkspaceDraft{Name: "Acme", MayChooseAliases: true, MaxLinks: 1000, MaxKeys: 10})
+	// have: links, a key, events, aggregates, counts and a webhook source.
+	ordinary, err := link.CreateWorkspace(t.Context(), s.pool, link.WorkspaceDraft{Name: "Acme", MayChooseAliases: true, MaxLinks: 1000, MaxKeys: 10, MaxSources: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := s.sources(t)
+	theirSource, _, err := sources.Create(t.Context(), ordinary.ID, "Checkout")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,8 +234,8 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 
 	first := s.run(t, seedDay)
 	// What somebody did in a demo workspace after the seed: traffic on one
-	// of its links, a link of their own, another key and a session in its
-	// panel.
+	// of its links, a link of their own, another key, a session in its
+	// panel and a webhook source.
 	var seededLink link.Link
 	listed, _, err := s.links.List(t.Context(), first[0].ID, "", 50)
 	if err != nil || len(listed) == 0 {
@@ -232,13 +254,18 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mySource, _, err := sources.Create(t.Context(), first[0].ID, "Checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
 	// 11 links, two keys, three events, an hour, three values of the
-	// breakdowns, two counts, accepted and processed, and a session.
-	if before, want := s.held(t, first[0].ID), []int64{11, 2, 3, 1, 3, 2, 1}; !slices.Equal(before, want) {
+	// breakdowns, two counts, accepted and processed, a session and a
+	// source.
+	if before, want := s.held(t, first[0].ID), []int64{11, 2, 3, 1, 3, 2, 1, 1}; !slices.Equal(before, want) {
 		t.Fatalf("before the second seed the demo workspace holds %v in %v, want %v", before, tables, want)
 	}
 	theirs := s.held(t, ordinary.ID)
-	if want := []int64{1, 1, 3, 1, 3, 2, 0}; !slices.Equal(theirs, want) {
+	if want := []int64{1, 1, 3, 1, 3, 2, 0, 1}; !slices.Equal(theirs, want) {
 		t.Fatalf("the workspace that is not a demo holds %v in %v, want %v", theirs, tables, want)
 	}
 	versions := s.number(t, `SELECT count(*) FROM rule_versions`)
@@ -265,9 +292,12 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	if _, err := sessions.Authenticate(t.Context(), inThePanel); !errors.Is(err, auth.ErrInvalidSession) {
 		t.Errorf("the session in the panel of %s: %v, want %v", first[0].Name, err, auth.ErrInvalidSession)
 	}
+	if _, _, err := sources.Signing(t.Context(), mySource.ID); !errors.Is(err, webhook.ErrSourceNotFound) {
+		t.Errorf("the source of %s: %v, want %v", first[0].Name, err, webhook.ErrSourceNotFound)
+	}
 	// The new ones hold their links and their key, and nothing of what
 	// happened in the old ones.
-	if rows, want := s.held(t, second[0].ID), []int64{10, 1, 0, 0, 0, 0, 0}; !slices.Equal(rows, want) {
+	if rows, want := s.held(t, second[0].ID), []int64{10, 1, 0, 0, 0, 0, 0, 0}; !slices.Equal(rows, want) {
 		t.Errorf("the new demo workspace holds %v in %v, want %v", rows, tables, want)
 	}
 	for _, workspace := range second {
@@ -290,6 +320,9 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	}
 	if found, err := s.links.Get(t.Context(), ordinary.ID, kept.ID); err != nil || found.Identifier != "keep-me" {
 		t.Errorf("the link of the workspace that is not a demo is %+v, %v", found, err)
+	}
+	if found, _, err := sources.Signing(t.Context(), theirSource.ID); err != nil || found != theirSource {
+		t.Errorf("the source of the workspace that is not a demo is %+v, %v", found, err)
 	}
 	if after := s.number(t, `SELECT count(*) FROM rule_versions`); after != versions || versions != 1 {
 		t.Errorf("the versions of the rules went from %d rows to %d", versions, after)
