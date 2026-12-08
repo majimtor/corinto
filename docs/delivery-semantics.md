@@ -1,12 +1,16 @@
 # Delivery semantics
 
 What happens to an access event between the response that owes it and the
-aggregate that counts it, and what happens when a part of that path fails.
+aggregate that counts it, what happens to a conversion between the request
+that reports it and the aggregate that counts it, and what happens when a
+part of either path fails.
 This document is the only source of these statements (ADR 0005). It is
 written before the code of the slice that implements it: each statement
 names the test that checks it or says that it is a declared limit, and
 until that slice closes a name may point at a test that is not written yet.
-S1 is closed: every test named here exists.
+S1 is closed: every test named here for access events exists. The section
+on conversions belongs to S3, which is open: its tests are not written
+yet.
 
 The redirect always answers; when something fails, analytics give way.
 
@@ -196,3 +200,143 @@ it does when the database is absent at start, is in PLAN.md section 3.
 | Attempts per event | 5 |
 | Waits between attempts | 1 s, 5 s, 30 s, 2 min |
 | Idle transaction of a consumer | Ended after 30 seconds |
+
+## Conversions
+
+A conversion does not take the path above. A source reports it in a
+request that it signs (PLAN.md section 6), and the `api` process counts it
+while it answers: there is no buffer and no queue between the request and
+the aggregate, and `worker` plays no part. The tolerance of the timestamp,
+how long an identifier is remembered, the size of a body and the limit of
+a source are in PLAN.md sections 6 and 9, their only source.
+
+### Terms of a conversion
+
+- **Reception**: a request to the endpoint of a source, whatever becomes
+  of it.
+- **Refused**: a reception answered with an error. Nothing of it is
+  counted.
+- **Accepted**: a reception with a valid signature, a timestamp within the
+  tolerance and a valid payload, under an identifier that its source has
+  not used in an accepted reception. Acceptance is the moment the
+  conversion is durable and, unless it is not attributed, counted.
+- **Duplicate**: a reception that would be accepted but for its
+  identifier, which its source has used in an accepted reception.
+- **Not attributed**: accepted, and naming a link that the workspace of
+  the source does not have, or one that is deleted. It counts for no link.
+- **Receipt**: the record of a reception: when it came, to which source,
+  under which identifier, its size, what became of it and why. The receipt
+  of an accepted reception also keeps what it reported: the link, the
+  kind, the day and the count. No receipt keeps the body of a refused
+  reception, or a signature.
+
+A reception that is refused before its body is read leaves no receipt and
+adds one to a count of its day: one to a source that does not exist or is
+disabled, one whose body is over the limit, and one to a source that is
+over its limit.
+
+### Statements about conversions
+
+They carry a letter before their number, so that a statement has one name
+in the whole document.
+
+**C1. A conversion is accepted and counted in one transaction.** The
+reception writes its receipt and adds the conversion to the aggregate of
+its link, day and kind in one transaction, and answers `202` after the
+commit: both are there or neither is. Nothing waits to be processed, so
+nothing is pending and nothing is tried again on this side. A queue
+between the two would have one failure to handle, a link that the
+workspace does not have, and no later attempt repairs that one. The answer
+says that the conversion was accepted and no more, so a queue can be put
+behind it with no change for a sender.
+Test: `TestAReceptionThatCannotBeCountedLeavesNoReceipt` in
+`internal/webhook`, against PostgreSQL, which makes the aggregate refuse a
+conversion and finds neither.
+
+**C2. Each conversion counts once, however many times it is sent.** A
+sender delivers at least once: it sends a message again, under the same
+identifier, until it is answered `2xx`. The pair of source and identifier
+is unique among accepted receptions, by a constraint of the database. A
+duplicate is answered `200` and counts nothing, also when it arrives while
+the first copy is being accepted: one of the two waits for the other, and
+is the duplicate.
+Tests: `TestADuplicateIsAnsweredAndCountsNothing` and
+`TestTwoReceptionsWithOneIdentifierAtOnceCountOnce` in `internal/webhook`,
+against PostgreSQL.
+
+**C3. A captured message cannot be counted again.** A message whose
+timestamp is further from the clock of the server than the tolerance is
+refused. Within the tolerance its identifier is still remembered, for far
+longer than the tolerance lasts, so a copy of it is a duplicate. The
+signature covers the identifier and the timestamp together with the body,
+so neither can be changed to pass. The signature is checked before the
+timestamp: a reception refused for its timestamp was signed with the
+secret of its source, and is a late message or a clock that is off, not a
+stranger.
+Test: `TestACapturedMessageIsADuplicateAndThenRefused` in
+`internal/webhook`, against PostgreSQL, with a clock that the test moves.
+
+**C4. A refused reception counts nothing and takes no identifier.** A
+reception refused for its headers, its signature, its timestamp or its
+payload leaves a receipt with the reason, and its identifier stays free.
+Someone without the secret cannot use up the identifier of a message that
+has not arrived yet, and have the message taken for a duplicate when it
+does.
+Test: `TestARefusedReceptionDoesNotTakeItsIdentifier` in
+`internal/webhook`, against PostgreSQL.
+
+**C5. A conversion that names no link of its workspace is accepted and
+counts for none.** It is answered `202` like any other, and its receipt
+says that it was not attributed. Sending it again would change nothing,
+and an error would make its sender do just that. A link of another
+workspace is no different from one that does not exist.
+Test: `TestAConversionForALinkTheWorkspaceLacksIsNotAttributed` in
+`internal/webhook`, against PostgreSQL.
+
+### Reconciliation of conversions
+
+The conversions of a link on a day, for each kind, are the sum of the
+counts of the receipts attributed to it for that day and kind, for as long
+as those receipts are kept, which is as long as their identifiers are
+remembered. The day is the one the conversion occurred on, in UTC, as its
+source says. The receipts of a source divide into accepted, duplicate and
+refused, and the accepted into attributed and not attributed.
+Test: `TestTheConversionsAddUpToTheirReceipts` in `internal/webhook`,
+against PostgreSQL.
+
+### When a reception fails
+
+| What fails | What happens | Where it shows | Checked by |
+| --- | --- | --- | --- |
+| The database is down | The reception is answered `503` and nothing is accepted. The sender sends the message again, and it counts once | The log of the sender; an error in the log of `api`. No receipt can be written | `TestAReceptionWithoutTheDatabaseCountsOnceWhenSentAgain` in `cmd/corinto` |
+| The answer to an accepted reception does not reach the sender | The sender sends the message again, and that one is a duplicate | The receipt of a duplicate | Statement C2 |
+| `api` stops in the middle of a reception | Its transaction ends without a commit: no receipt and no count. The sender sends the message again | Nowhere | Statement C1 |
+| The clock of the sender, or of the server, is off by more than the tolerance | The receptions are refused for their timestamp | Receipts with that reason | Statement C3 |
+| A source is sent more than its limit | The receptions over it are answered `429` with `Retry-After` and leave no receipt | The count of the day | `TestReceptionsOverTheLimitOfASourceAreOnlyCounted` in `internal/api` |
+| `worker` is stopped | Nothing: a conversion does not pass through it | Nothing to show | None |
+
+### Declared limits of conversions
+
+- **A conversion is what its source says.** Nothing here checks that it
+  happened, that it followed a click, or when. The day it is counted on is
+  the one its source gives, within the bounds of PLAN.md section 6. The
+  clock of the server decides only whether a message is within the
+  tolerance.
+- **What is not sent again is not counted.** A reception answered `503` or
+  `429` that its sender gives up on is a conversion that was never here.
+  Unlike an access, nothing on this side knows that it was owed, so there
+  is no count of lost conversions.
+- **Once, only while the identifier is remembered.** A message sent again
+  under the same identifier after its receipt is deleted, with a new
+  timestamp and signature, is accepted and counted again.
+- **The limit of a source counts every request to its endpoint, signed or
+  not.** That bounds what someone without the secret can make this side
+  verify and write. It also lets someone who knows the address of a source
+  use up its minute: the genuine receptions of that minute are answered
+  `429`, and their sender sends them again.
+- **The figures of a link can reach two different instants.** Its
+  conversions are counted when they are accepted, and its clicks when
+  `worker` processes their events (statement 7). A ratio of the two holds
+  every conversion accepted so far over the clicks processed so far.
+- **Deleting a link deletes its conversions.** A conversion reported for
+  it afterwards is not attributed (statement C5).
