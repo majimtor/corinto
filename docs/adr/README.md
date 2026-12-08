@@ -23,7 +23,7 @@ Template: [0000-adr-template.md](0000-adr-template.md).
 | [0010](0010-aggregation-and-retention.md) | Aggregation and retention | accepted |
 | [0011](0011-api-first-openapi-contract.md) | API-first OpenAPI contract | accepted |
 | [0012](0012-workspaces-api-keys-and-sessions.md) | Workspaces, API keys and sessions | accepted |
-| [0013](0013-webhooks-following-standard-webhooks.md) | Webhooks following Standard Webhooks | accepted |
+| [0013](0013-webhooks-following-standard-webhooks.md) | Webhooks following Standard Webhooks | accepted; one condition superseded by 0021 |
 | [0014](0014-panel-rendered-by-the-server.md) | Panel rendered by the server | accepted |
 | [0015](0015-single-repository-with-the-go-module-at-the-root.md) | Single repository with the Go module at the root | accepted |
 | [0016](0016-dependencies-and-pinned-toolchains.md) | Dependencies and pinned toolchains | accepted |
@@ -31,6 +31,7 @@ Template: [0000-adr-template.md](0000-adr-template.md).
 | [0018](0018-mit-licence.md) | MIT licence | accepted |
 | [0019](0019-english-codebase-with-a-bilingual-panel.md) | English codebase with a bilingual panel | accepted |
 | [0020](0020-published-figures-and-how-they-are-measured.md) | Published figures and how they are measured | accepted |
+| [0021](0021-webhook-signature-written-by-hand.md) | Webhook signature written by hand, checked against the official library | accepted |
 
 To add a record: copy the template to `NNNN-title-in-kebab-case.md` with the
 next number, fill every section, add the row above, and merge it in the same

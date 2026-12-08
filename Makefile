@@ -35,7 +35,7 @@ RELEASE_COMPOSE := CORINTO_IMAGE=$(IMAGE):v$(RELEASE_VERSION) docker compose --p
 
 .PHONY: up down seed test integration verify lint contract secrets docs image image-go-version \
 	release-image bench bench-smoke bench-break bench-replica bench-panel e2e
-.PHONY: up-release job-limits
+.PHONY: up-release job-limits arbiter-in-tests-alone
 
 # The two stacks publish the same ports, so one starts only when the other
 # is not up. Without this the start fails halfway, on a port that is taken.
@@ -173,7 +173,7 @@ e2e: up
 
 # Compiles everything and runs the static analysers, over the integration
 # tests too.
-lint: job-limits
+lint: job-limits arbiter-in-tests-alone
 	go build ./...
 	go vet -tags integration ./...
 	$(STATICCHECK) -tags integration ./...
@@ -189,6 +189,17 @@ job-limits:
 				printf "%s: the job \"%s\" has no time limit after its runner\n", FILENAME, name; bad = 1 } } \
 			END { if (!jobs) { printf "%s: no job was found\n", FILENAME; bad = 1 } exit bad }' "$$workflow" >&2 || exit 1; \
 	done
+
+# The official library of Standard Webhooks is the arbiter of the tests of
+# the signature and no part of what ships (ADR 0021). The packages that a
+# build needs are listed, which leaves the tests out, and the library must
+# not be among them.
+arbiter-in-tests-alone:
+	@needed=$$(go list -deps ./...) || exit 1; \
+	if printf '%s\n' "$$needed" | grep --quiet 'standard-webhooks'; then \
+		echo "a file that is not a test imports the official library of Standard Webhooks, which the tests of the signature alone may use (ADR 0021)" >&2; \
+		exit 1; \
+	fi
 
 # Compares the contract of the API with the one of the last release, and
 # fails on a breaking change that contract/CHANGELOG.md does not announce,
