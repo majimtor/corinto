@@ -1,6 +1,7 @@
 # 0013. Webhooks following Standard Webhooks
 
-- Status: accepted
+- Status: accepted; its condition on the official Go library is superseded
+  by 0021
 - Date: 2026-11-14
 - Deciders: the maintainer
 

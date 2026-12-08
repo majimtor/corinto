@@ -230,7 +230,9 @@ panel query over the seed misses its objective (section 15).
 ## 6. Webhooks
 
 Both directions follow the Standard Webhooks specification, version 1.0.0,
-with its three headers and its HMAC-SHA256 signature (ADR 0013).
+with its three headers and its HMAC-SHA256 signature (ADR 0013). The
+signature is written by hand, and its tests check it against the official
+Go library (ADR 0021).
 
 **Inbound conversions, from S3.** A source belongs to a workspace and
 posts to its own endpoint, authenticated only by its signature. Its secret
@@ -1024,8 +1026,8 @@ Where a record decides an omission, its "Reopen when" holds the condition.
 
 ## 23. Architecture decision records
 
-`docs/adr/` holds twenty records, one per decision that is expensive to
-reverse. Its README indexes them and says what a record is.
+`docs/adr/` holds twenty-one records, one per decision that is expensive
+to reverse. Its README indexes them and says what a record is.
 
 ## 24. Implementation rules
 
