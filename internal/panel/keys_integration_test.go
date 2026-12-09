@@ -224,10 +224,10 @@ func TestTheFormIssuesAKeyAndShowsItOnce(t *testing.T) {
 				t.Errorf("the form in %q does not show %s: no %q in it", lang, what, want)
 			}
 		}
-		// Three scopes, none chosen for whoever fills the form, and none of
-		// the ones that no operation asks for yet.
-		if strings.Count(page, `type="checkbox"`) != 3 || strings.Contains(page, " checked") || strings.Contains(page, "webhooks") {
-			t.Errorf("the form in %q does not offer its three scopes with none chosen", lang)
+		// Five scopes, the ones an operation asks for, and none chosen for
+		// whoever fills the form.
+		if strings.Count(page, `type="checkbox"`) != 5 || strings.Contains(page, " checked") {
+			t.Errorf("the form in %q does not offer its five scopes with none chosen", lang)
 		}
 		if strings.Contains(page, `class="error"`) || strings.Contains(page, "aria-invalid") || strings.Contains(page, `role="alert"`) {
 			t.Errorf("the empty form in %q says that something is wrong", lang)
@@ -334,7 +334,7 @@ func TestWhatIsWrongWithTheFormOfAKeyIsSaidNextToItsField(t *testing.T) {
 		{"a name of 101 characters", url.Values{"name": {strings.Repeat("n", 101)}, "scopes": scope}, fieldKeyName, "error.key.name.characters"},
 		{"a name with a control character", url.Values{"name": {"Deploy\x07pipeline"}, "scopes": scope}, fieldKeyName, "error.key.name.characters"},
 		{"no scope", url.Values{"name": {"Deploy"}}, fieldKeyScopes, "error.key.scopes"},
-		{"a scope the form does not offer", url.Values{"name": {"Deploy"}, "scopes": {"links:read", "webhooks:write"}}, fieldKeyScopes, "error.key.scopes"},
+		{"a scope the form does not offer next to one it does", url.Values{"name": {"Deploy"}, "scopes": {"links:read", "links:delete"}}, fieldKeyScopes, "error.key.scopes"},
 		{"a scope that does not exist", url.Values{"name": {"Deploy"}, "scopes": {"everything"}}, fieldKeyScopes, "error.key.scopes"},
 		{"an empty scope", url.Values{"name": {"Deploy"}, "scopes": {""}}, fieldKeyScopes, "error.key.scopes"},
 		{"an expiry that is not a moment", url.Values{"name": {"Deploy"}, "scopes": scope, "expires_at": {"tomorrow"}}, fieldExpiresAt, "error.expires_at.invalid"},

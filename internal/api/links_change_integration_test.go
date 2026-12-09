@@ -282,9 +282,9 @@ func TestDeleteLinkErasesItAndKeepsItsIdentifier(t *testing.T) {
 	}
 }
 
-// operationOnALink is one operation of the contract with what a test needs
-// to call it.
-type operationOnALink struct {
+// scopedOperation is one operation of the contract that asks for a scope,
+// with what a test needs to call it.
+type scopedOperation struct {
 	id, method, path string
 	// query is what follows the path, when the operation needs it.
 	query  string
@@ -297,7 +297,7 @@ type operationOnALink struct {
 // that asks for a scope. One that takes a body, or that cannot be asked
 // without a query, needs an entry here: a new operation fails these tests
 // until somebody says what to send it.
-func operationsOfTheContract(t *testing.T) []operationOnALink {
+func operationsOfTheContract(t *testing.T) []scopedOperation {
 	t.Helper()
 	bodies := map[string]struct {
 		sent      string
@@ -305,6 +305,8 @@ func operationsOfTheContract(t *testing.T) []operationOnALink {
 	}{
 		"createLink": {`{"destination":"https://example.com/"}`, "application/json"},
 		"updateLink": {`{"title":"Changed by the test"}`, patch},
+
+		"createWebhookSource": {`{"name":"Checkout of the shop"}`, "application/json"},
 	}
 	const aDay = "from=2026-11-19T00:00:00Z&to=2026-11-20T00:00:00Z"
 	queries := map[string]string{
@@ -316,7 +318,7 @@ func operationsOfTheContract(t *testing.T) []operationOnALink {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var found []operationOnALink
+	var found []scopedOperation
 	for path, item := range document.Paths.Map() {
 		for method, operation := range item.Operations() {
 			asked, err := requirementOf(operation)
@@ -326,7 +328,7 @@ func operationsOfTheContract(t *testing.T) []operationOnALink {
 			if asked.scope == "" {
 				continue
 			}
-			call := operationOnALink{id: operation.OperationID, method: method, path: path, scope: asked.scope}
+			call := scopedOperation{id: operation.OperationID, method: method, path: path, scope: asked.scope}
 			for _, parameters := range []openapi3.Parameters{item.Parameters, operation.Parameters} {
 				for _, parameter := range parameters {
 					if parameter.Value.In != openapi3.ParameterInQuery || !parameter.Value.Required || call.query != "" {
@@ -349,8 +351,26 @@ func operationsOfTheContract(t *testing.T) []operationOnALink {
 			found = append(found, call)
 		}
 	}
-	slices.SortFunc(found, func(a, b operationOnALink) int { return strings.Compare(a.id, b.id) })
+	slices.SortFunc(found, func(a, b scopedOperation) int { return strings.Compare(a.id, b.id) })
 	return found
+}
+
+// at returns the path of an operation, and its query, with the identifier
+// of what the path names in the place of `{id}`: a link or a webhook
+// source. A path that names anything else stops the test until this knows
+// what it is.
+func (o scopedOperation) at(t *testing.T, linkID, sourceID string) string {
+	t.Helper()
+	path := o.path
+	switch {
+	case strings.HasPrefix(path, "/v1/links/{id}"):
+		path = strings.ReplaceAll(path, "{id}", linkID)
+	case strings.HasPrefix(path, "/v1/webhook-sources/{id}"):
+		path = strings.ReplaceAll(path, "{id}", sourceID)
+	case strings.Contains(path, "{"):
+		t.Fatalf("the path of %s names something and this test does not know what", o.id)
+	}
+	return path + o.query
 }
 
 // Every operation that names a link answers 404 to a key of another
@@ -368,7 +388,7 @@ func TestEveryOperationOnALinkIsClosedToAnotherWorkspace(t *testing.T) {
 
 	walked := 0
 	for _, operation := range operationsOfTheContract(t) {
-		if !strings.Contains(operation.path, "{id}") {
+		if !strings.HasPrefix(operation.path, "/v1/links/{id}") {
 			continue
 		}
 		walked++
@@ -399,8 +419,8 @@ func TestEveryOperationAsksForItsScopeAndNoOther(t *testing.T) {
 	s := newStage(t)
 	owner := s.workspace(t, link.WorkspaceDraft{})
 	operations := operationsOfTheContract(t)
-	if len(operations) < 10 {
-		t.Fatalf("only %d operations ask for a scope: the contract has at least ten", len(operations))
+	if len(operations) < 16 {
+		t.Fatalf("only %d operations ask for a scope: the contract has at least sixteen", len(operations))
 	}
 	for n, operation := range operations {
 		t.Run(operation.id, func(t *testing.T) {
@@ -409,12 +429,17 @@ func TestEveryOperationAsksForItsScopeAndNoOther(t *testing.T) {
 			// times in a minute is refused whatever it sends next.
 			s := *s
 			s.address = fmt.Sprintf("203.0.113.%d:40000", 100+n)
-			// A link of its own for each operation: one of them deletes it.
+			// A link and a source of its own for each operation: one of
+			// them deletes the link, and another the source.
 			target, err := s.store.Create(t.Context(), owner, link.Draft{Destination: "https://example.com/"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			path := strings.ReplaceAll(operation.path, "{id}", target.ID) + operation.query
+			source, _, err := s.sources.Create(t.Context(), owner, "Checkout of the shop")
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := operation.at(t, target.ID, source.ID)
 			others := slices.DeleteFunc(auth.Scopes(), func(scope auth.Scope) bool { return scope == operation.scope })
 
 			without, body := s.do(t, s.key(t, owner, others...), operation.method, path, operation.sent, operation.header...)
@@ -429,5 +454,49 @@ func TestEveryOperationAsksForItsScopeAndNoOther(t *testing.T) {
 				t.Errorf("without a key = %d, want 401", nobody.status)
 			}
 		})
+	}
+}
+
+// Every operation that takes a body names the field it does not take. The
+// library that reads the contract checks a body with one of two validators,
+// and rejections places the faults of one of them alone. The library gives
+// to the other a schema that refers to no other schema, and what that one
+// finds wrong is told of the whole body, without its field. This walks the
+// contract so that such a schema fails here, and not in front of a client.
+func TestEveryOperationWithABodyNamesTheFieldItDoesNotTake(t *testing.T) {
+	s := newStage(t)
+	owner := s.workspace(t, link.WorkspaceDraft{})
+	key := s.key(t, owner, auth.Scopes()...)
+	target, err := s.store.Create(t.Context(), owner, link.Draft{Destination: "https://example.com/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, _, err := s.sources.Create(t.Context(), owner, "Checkout of the shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	walked := 0
+	for _, operation := range operationsOfTheContract(t) {
+		taken, hasBody := operation.sent.(string)
+		if !hasBody {
+			continue
+		}
+		walked++
+		t.Run(operation.id, func(t *testing.T) {
+			// What the operation takes, and one field more.
+			sent := read[map[string]any](t, []byte(taken))
+			sent["colour"] = "red"
+			response, body := s.do(t, key, operation.method, operation.at(t, target.ID, source.ID), sent, operation.header...)
+			if response.status != http.StatusBadRequest || code(t, body) != CodeInvalidRequest {
+				t.Fatalf("with a field it does not take = %d %s, want 400 %s", response.status, body, CodeInvalidRequest)
+			}
+			if got, want := rejected(t, body), []rejection{{inBody, "/colour", ReasonUnknown}}; !slices.Equal(got, want) {
+				t.Errorf("rejected %v, want %v", got, want)
+			}
+		})
+	}
+	if walked < 3 {
+		t.Errorf("only %d operations with a body were walked: the contract has at least three", walked)
 	}
 }

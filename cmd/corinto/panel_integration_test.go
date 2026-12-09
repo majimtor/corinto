@@ -183,6 +183,7 @@ func TestTheProcessOfTheLocalRunIssuesTheCookieWithoutSecure(t *testing.T) {
 		"CORINTO_API_ADDR":        "127.0.0.1:0",
 		"CORINTO_HEALTH_ADDR":     "127.0.0.1:0",
 		"CORINTO_REDIRECT_DOMAIN": redirectDomain,
+		"CORINTO_SECRETS_KEY":     drawnKey(),
 		"CORINTO_SESSION_COOKIE":  "loopback",
 	})
 	var log bytes.Buffer

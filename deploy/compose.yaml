@@ -1,7 +1,8 @@
 # The whole system on one machine. Start it with `make up`, which first
-# generates the database password in deploy/.env; nothing in this file is a
-# secret. Ports are published on the loopback interface only: the local run is
-# not a deployment.
+# generates the database password and the key that seals the webhook
+# secrets in deploy/.env; nothing in this file is a secret. Ports are
+# published on the loopback interface only: the local run is not a
+# deployment.
 name: corinto
 
 services:
@@ -54,6 +55,9 @@ services:
       # codespace, which a browser reaches over HTTPS, asks for `secure`
       # (.devcontainer/devcontainer.json).
       CORINTO_SESSION_COOKIE: ${CORINTO_SESSION_COOKIE:-loopback}
+      # The key the secrets of the webhook sources are sealed under before
+      # they are stored. This process alone is given it.
+      CORINTO_SECRETS_KEY: ${CORINTO_SECRETS_KEY:?run make up, which generates it in deploy/.env}
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8081:8081"

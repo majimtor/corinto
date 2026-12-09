@@ -35,6 +35,7 @@ func environmentFor(databaseURL string) func(string) string {
 		"CORINTO_REDIRECT_ADDR":   "127.0.0.1:0",
 		"CORINTO_HEALTH_ADDR":     "127.0.0.1:0",
 		"CORINTO_REDIRECT_DOMAIN": redirectDomain,
+		"CORINTO_SECRETS_KEY":     drawnKey(),
 	})
 }
 
