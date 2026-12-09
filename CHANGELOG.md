@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/majimtor/corinto/compare/v0.2.1...v0.3.0) (2026-12-09)
+
+
+### Features
+
+* **api:** manage webhook sources and require their sealing key ([#111](https://github.com/majimtor/corinto/issues/111)) ([e616d3d](https://github.com/majimtor/corinto/commit/e616d3df3ba8cdabcddd9f30b90f4f5d9ef761a2))
+* **webhook:** sign and verify the messages of Standard Webhooks ([#108](https://github.com/majimtor/corinto/issues/108)) ([e211faa](https://github.com/majimtor/corinto/commit/e211faa35ec4084c2da0ec9f51e7997ef786651b))
+* **webhook:** store the sources with their secrets sealed ([#110](https://github.com/majimtor/corinto/issues/110)) ([7a2cec7](https://github.com/majimtor/corinto/commit/7a2cec72ae8567a53f5175e541d23f499587ef26))
+
+
+### Bug Fixes
+
+* **api:** place the faults of both validators of the contract ([#112](https://github.com/majimtor/corinto/issues/112)) ([2582f5d](https://github.com/majimtor/corinto/commit/2582f5d8a00041ce2f556f5bf4fb4397abbe8e20))
+
 ## [0.2.1](https://github.com/majimtor/corinto/compare/v0.2.0...v0.2.1) (2026-12-08)
 
 
