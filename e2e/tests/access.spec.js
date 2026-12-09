@@ -161,7 +161,7 @@ test('the keyboard, the titles, the language, colour and the narrow screen', asy
     await expect(page.getByLabel(text('keys.name'), { exact: true })).toHaveAttribute('aria-required', 'true');
     // The box of each scope is inside its label, and its name is the label
     // alone: with the box next to its label, VoiceOver added to the name.
-    expect(await page.locator('.choice label input[type="checkbox"]').count()).toBe(3);
+    expect(await page.locator('.choice label input[type="checkbox"]').count()).toBe(5);
     await expect(page.getByRole('checkbox', { name: /^links:read / })).not.toBeChecked();
     await page.getByRole('button', { name: text('keyform.create') }).click();
     await expect(page.getByRole('alert')).toBeFocused();

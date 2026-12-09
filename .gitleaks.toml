@@ -15,3 +15,12 @@ id = "corinto-api-key"
 description = "An API key of Corinto"
 regex = '''\bcor_[0-9a-f]{32}_[a-z2-7]{52}\b'''
 keywords = ["cor_"]
+
+# The secret of a webhook source of this project (PLAN.md section 6), which
+# the rules that come with the scanner do not know either. It goes by the
+# form of the secret too: the prefix and 32 bytes in base64.
+[[rules]]
+id = "corinto-webhook-secret"
+description = "The secret of a webhook source of Corinto"
+regex = '''\bwhsec_[A-Za-z0-9+/]{43}='''
+keywords = ["whsec_"]

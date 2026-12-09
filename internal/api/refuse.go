@@ -12,12 +12,13 @@ import (
 
 	"github.com/majimtor/corinto/internal/link"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
-// rejectedBy says, for each rule of a link or of a period of metrics,
-// which value of the request breaks it and why. Together with refuse it is
-// the one place where what the domain refuses becomes an error of the
-// contract.
+// rejectedBy says, for each rule of a link, of a period of metrics or of a
+// webhook source, which value of the request breaks it and why. Together
+// with refuse it is the one place where what the domain refuses becomes an
+// error of the contract.
 var rejectedBy = []struct {
 	rule  error
 	value rejection
@@ -43,6 +44,7 @@ var rejectedBy = []struct {
 	{rollup.ErrToNotAligned, rejection{inQuery, "to", ReasonNotAligned}},
 	{rollup.ErrPeriodEmpty, rejection{inQuery, "to", ReasonNotAfterFrom}},
 	{rollup.ErrPeriodTooLong, rejection{inQuery, "to", ReasonPeriodTooLong}},
+	{webhook.ErrSourceName, rejection{inBody, "/name", ReasonCharacters}},
 }
 
 // refuse answers a request that the domain refused.
@@ -63,6 +65,11 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusConflict, CodeQuotaExceeded, "The workspace holds as many links as its quota allows.")
 	case errors.Is(err, link.ErrLinkBlocked):
 		writeProblem(w, http.StatusConflict, CodeLinkBlocked, "The operator blocked the link. It can be read and deleted.")
+	case errors.Is(err, webhook.ErrSourceNotFound):
+		// As with a link: of another workspace, deleted or never there.
+		writeProblem(w, http.StatusNotFound, CodeNotFound, "The workspace has no such source.")
+	case errors.Is(err, webhook.ErrSourceQuota):
+		writeProblem(w, http.StatusConflict, CodeQuotaExceeded, "The workspace holds as many sources as its quota allows.")
 	case errors.Is(err, link.ErrWorkspaceBlocked), errors.Is(err, link.ErrWorkspaceNotFound):
 		// The workspace was blocked after the key was resolved, and its
 		// keys were revoked with it: the next request would say this.

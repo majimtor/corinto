@@ -17,10 +17,10 @@ import (
 	"github.com/majimtor/corinto/internal/link"
 )
 
-// maxSourceNameLength bounds the name of a source, in characters. A name
-// tells the sources of a workspace apart in a list; it is not a
-// description.
-const maxSourceNameLength = 80
+// MaxSourceNameLength bounds the name of a source, in characters: the
+// bound of the name of a key and of a workspace. A name tells the sources
+// of a workspace apart in a list; it is not a description.
+const MaxSourceNameLength = 100
 
 // Why the sources refuse.
 var (
@@ -31,7 +31,7 @@ var (
 	// ErrSourceDisabled means that the source exists and takes no message
 	// until it is enabled again.
 	ErrSourceDisabled = errors.New("the source is disabled")
-	ErrSourceName     = errors.New("the name of a source has between 1 and 80 printable characters")
+	ErrSourceName     = errors.New("the name of a source has between 1 and 100 printable characters")
 	ErrSourceQuota    = errors.New("the workspace has reached its quota of sources")
 )
 
@@ -81,7 +81,7 @@ func (s *Sources) Create(ctx context.Context, workspaceID, name string) (Source,
 	// The names of a key and of a workspace have the same rule with another
 	// bound, each in its package: rules that happen to agree, not one to
 	// share.
-	if !utf8.ValidString(name) || name == "" || utf8.RuneCountInString(name) > maxSourceNameLength ||
+	if !utf8.ValidString(name) || name == "" || utf8.RuneCountInString(name) > MaxSourceNameLength ||
 		strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return Source{}, Secret{}, ErrSourceName
 	}

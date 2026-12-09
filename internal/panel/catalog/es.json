@@ -200,6 +200,8 @@
   "scope.links.read": "Leer los enlaces",
   "scope.links.write": "Crear, cambiar y borrar enlaces",
   "scope.metrics.read": "Leer las cifras de los enlaces y el estado de la ingesta",
+  "scope.webhooks.read": "Leer las fuentes de webhooks",
+  "scope.webhooks.write": "Crear, desactivar, activar y borrar fuentes de webhooks",
   "issued.title": "Clave creada",
   "issued.once": "Copia la clave ahora: no se vuelve a mostrar. De su secreto solo se guarda un hash, así que nadie puede recuperarla.",
   "issued.label": "Clave",

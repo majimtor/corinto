@@ -22,6 +22,7 @@ import (
 	"github.com/majimtor/corinto/internal/panel"
 	"github.com/majimtor/corinto/internal/postgres"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 // schemaCheckTimeout bounds the check of the schema version at start, so
@@ -38,8 +39,20 @@ func runAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger
 	apiAddr := env.require("CORINTO_API_ADDR")
 	healthAddr := env.require("CORINTO_HEALTH_ADDR")
 	redirectDomain := env.require("CORINTO_REDIRECT_DOMAIN")
+	secretsKey := env.require("CORINTO_SECRETS_KEY")
 	if err := env.err(); err != nil {
 		return err
+	}
+	// The key the secrets of the webhook sources are sealed under. A
+	// process without it could neither create a source nor open the secret
+	// of one, so it does not start. Neither error repeats what was given.
+	key, err := webhook.ParseKey(secretsKey)
+	if err != nil {
+		return fmt.Errorf("CORINTO_SECRETS_KEY: %w", err)
+	}
+	sealer, err := webhook.NewSealer(key)
+	if err != nil {
+		return fmt.Errorf("CORINTO_SECRETS_KEY: %w", err)
 	}
 	// Optional: without it no forwarding header is believed.
 	proxies, err := limits.ParseProxies(getenv("CORINTO_TRUSTED_PROXIES"))
@@ -79,6 +92,7 @@ func runAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger
 		Links:          links,
 		Inbox:          inbox,
 		Aggregates:     aggregates,
+		Sources:        webhook.NewSources(pool, sealer, rand.Reader),
 	})
 	if err != nil {
 		return err

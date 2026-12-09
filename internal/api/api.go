@@ -28,6 +28,7 @@ import (
 	"github.com/majimtor/corinto/internal/limits"
 	"github.com/majimtor/corinto/internal/link"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 // unmatched is the pattern of the handler that answers what no operation
@@ -49,6 +50,9 @@ type Settings struct {
 	// metrics of a link and the status of the ingestion are read from.
 	Inbox      *ingest.Store
 	Aggregates *rollup.Reader
+	// Sources holds the webhook sources the operations read and write,
+	// with the secret of each sealed.
+	Sources *webhook.Sources
 }
 
 // New returns the handler of the API: the operations of the contract, each

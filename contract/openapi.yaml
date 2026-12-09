@@ -559,6 +559,220 @@ paths:
           $ref: "#/components/responses/Problem"
         "503":
           $ref: "#/components/responses/Problem"
+  /v1/webhook-sources:
+    post:
+      operationId: createWebhookSource
+      summary: Create a webhook source.
+      description: >-
+        Creates a source of the workspace of the key: a system of the
+        workspace that reports conversions to it, each signed with the
+        secret of the source. The secret is generated here and is in this
+        response alone: it is stored encrypted, and no operation returns it
+        again.
+      security:
+        - apiKey: [webhooks:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookSourceDraft"
+      responses:
+        "201":
+          description: The source that was created, with its secret.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Location:
+              description: The path of the source.
+              required: true
+              schema:
+                type: string
+            Cache-Control:
+              description: >-
+                Nothing between the server and the client keeps the
+                response, which carries a secret.
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedWebhookSource"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          description: >-
+            The workspace holds as many sources as its quota allows
+            (`quota_exceeded`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listWebhookSources
+      summary: List the webhook sources of the workspace.
+      description: >-
+        Returns every source of the workspace of the key in the order in
+        which they were created, the disabled ones among them and none with
+        its secret. A workspace holds no more sources than its quota
+        allows, so the list has no pages.
+      security:
+        - apiKey: [webhooks:read]
+      responses:
+        "200":
+          description: The sources of the workspace.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookSourceList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/webhook-sources/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WebhookSourceId"
+    get:
+      operationId: getWebhookSource
+      summary: Read a webhook source.
+      description: >-
+        Returns a source of the workspace of the key, without its secret. A
+        source of another workspace, a deleted one and one that never
+        existed all answer `404`.
+      security:
+        - apiKey: [webhooks:read]
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookSource"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteWebhookSource
+      summary: Delete a webhook source.
+      description: >-
+        Erases the source and its secret, for good. The room it took in the
+        quota of the workspace is free again.
+      security:
+        - apiKey: [webhooks:write]
+      responses:
+        "204":
+          description: The source is deleted.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/webhook-sources/{id}/disable:
+    parameters:
+      - $ref: "#/components/parameters/WebhookSourceId"
+    post:
+      operationId: disableWebhookSource
+      summary: Stop a webhook source.
+      description: >-
+        What the source posts is refused until it is enabled again. It
+        keeps its secret and its room in the quota of the workspace.
+        Disabling a source that is already disabled changes nothing and is
+        not an error.
+      security:
+        - apiKey: [webhooks:write]
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookSource"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/webhook-sources/{id}/enable:
+    parameters:
+      - $ref: "#/components/parameters/WebhookSourceId"
+    post:
+      operationId: enableWebhookSource
+      summary: Let a disabled webhook source report again.
+      description: >-
+        What the source posts is accepted again, signed with the secret it
+        had. Enabling a source that is already active changes nothing and
+        is not an error.
+      security:
+        - apiKey: [webhooks:write]
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookSource"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
   /v1/openapi.yaml:
     get:
       operationId: getContract
@@ -620,6 +834,13 @@ components:
       schema:
         type: string
         format: date-time
+    WebhookSourceId:
+      name: id
+      in: path
+      required: true
+      description: The `id` of the source.
+      schema:
+        type: string
   headers:
     RequestId:
       description: >-
@@ -658,6 +879,15 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    WebhookSource:
+      description: The source, without its secret.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/WebhookSource"
     Unauthenticated:
       description: >-
         The request has no valid key. The answer is the same for a missing
@@ -1168,6 +1398,71 @@ components:
             aside.
           type: integer
           minimum: 0
+    WebhookSource:
+      description: >-
+        A system of the workspace that reports conversions to it, each
+        signed with a secret that only the request that creates the source
+        returns.
+      type: object
+      required: [id, name, state, created_at, updated_at]
+      properties:
+        id:
+          description: Identifier of the source in the API. It never changes.
+          type: string
+        name:
+          $ref: "#/components/schemas/WebhookSourceName"
+        state:
+          description: >-
+            What an `active` source posts is accepted; what a `disabled`
+            one posts is refused until it is enabled again.
+          type: string
+          enum: [active, disabled]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreatedWebhookSource:
+      description: >-
+        A source as the request that creates it is answered: with its
+        secret.
+      allOf:
+        - $ref: "#/components/schemas/WebhookSource"
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              description: >-
+                What the source signs with: `whsec_` and 32 random bytes in
+                base64, the form the libraries of Standard Webhooks take.
+                It is returned here and never again.
+              type: string
+              pattern: "^whsec_[A-Za-z0-9+/]{43}=$"
+    WebhookSourceDraft:
+      description: What is given to create a source.
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          $ref: "#/components/schemas/WebhookSourceName"
+    WebhookSourceName:
+      description: >-
+        What the workspace calls the source, in printable characters. Two
+        sources may have the same name.
+      type: string
+      minLength: 1
+      maxLength: 100
+    WebhookSourceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: Every source of the workspace, the oldest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookSource"
     Scope:
       description: One thing a key may do in its workspace.
       type: string

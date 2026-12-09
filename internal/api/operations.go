@@ -13,6 +13,7 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 	links := links{store: settings.Links, now: now}
 	metrics := metrics{links: settings.Links, inbox: settings.Inbox, aggregates: settings.Aggregates}
 	ingestion := ingestion{inbox: settings.Inbox, aggregates: settings.Aggregates}
+	sources := sources{store: settings.Sources}
 	return map[string]http.Handler{
 		"getHealth":   http.HandlerFunc(getHealth),
 		"getContract": getContract(document),
@@ -29,6 +30,13 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 		"getLinkMetricsSeries":    http.HandlerFunc(metrics.series),
 		"getLinkMetricsBreakdown": http.HandlerFunc(metrics.breakdown),
 		"getIngestionStatus":      http.HandlerFunc(ingestion.status),
+
+		"createWebhookSource":  http.HandlerFunc(sources.create),
+		"listWebhookSources":   http.HandlerFunc(sources.list),
+		"getWebhookSource":     http.HandlerFunc(sources.get),
+		"disableWebhookSource": http.HandlerFunc(sources.disable),
+		"enableWebhookSource":  http.HandlerFunc(sources.enable),
+		"deleteWebhookSource":  http.HandlerFunc(sources.delete),
 	}
 }
 

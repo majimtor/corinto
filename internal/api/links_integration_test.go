@@ -23,9 +23,17 @@ import (
 	"github.com/majimtor/corinto/internal/postgres"
 	"github.com/majimtor/corinto/internal/postgres/postgrestest"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
-func TestMain(m *testing.M) { postgrestest.Main(m) }
+// The zone of the process is moved away from UTC before any test runs. A
+// time read from the database is in the zone of the process, and on a
+// machine that is in UTC a time the API forgot to convert is written just
+// as one it converted: here it is told apart on any machine.
+func TestMain(m *testing.M) {
+	time.Local = time.FixedZone("three hours east", 3*60*60)
+	postgrestest.Main(m)
+}
 
 // The host that serves the short links of these tests.
 const redirectDomain = "go.example.dev"
@@ -37,6 +45,9 @@ type stage struct {
 	pool    *pgxpool.Pool
 	store   *link.Store
 	keys    *auth.Keys
+	sources *webhook.Sources
+	// written is the log of the API.
+	written *log
 	// address is where the requests of a test come from, when it is not
 	// the address of every other test.
 	address string
@@ -52,14 +63,26 @@ func newStage(t *testing.T) *stage {
 	if _, err := postgres.Migrate(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
+	// The key the secrets are sealed under is made here and stated nowhere.
+	key := make([]byte, webhook.KeyBytes)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	sealer, err := webhook.NewSealer(key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	built := &stage{
-		pool:  pool,
-		store: link.NewStore(pool, redirectDomain, rand.Reader),
-		keys:  auth.NewKeys(pool, rand.Reader),
+		pool:    pool,
+		store:   link.NewStore(pool, redirectDomain, rand.Reader),
+		keys:    auth.NewKeys(pool, rand.Reader),
+		sources: webhook.NewSources(pool, sealer, rand.Reader),
+		written: &log{},
 	}
 	built.handler, err = New(t.Context(), Settings{
-		Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Keys: built.keys, Links: built.store,
+		Logger: slog.New(slog.NewJSONHandler(built.written, nil)), Keys: built.keys, Links: built.store,
 		Inbox: ingest.NewStore(pool, slog.New(slog.NewJSONHandler(io.Discard, nil))), Aggregates: rollup.NewReader(pool),
+		Sources: built.sources,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +101,9 @@ func (s *stage) workspace(t *testing.T, draft link.WorkspaceDraft) string {
 	}
 	// Room for the keys of a test that issues two for every operation.
 	draft.MaxKeys = 100
+	if draft.MaxSources == 0 {
+		draft.MaxSources = 100
+	}
 	created, err := link.CreateWorkspace(t.Context(), s.pool, draft)
 	if err != nil {
 		t.Fatal(err)

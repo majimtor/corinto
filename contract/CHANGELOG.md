@@ -10,6 +10,21 @@ entries of the last release are still under `Unreleased`.
 
 ## Unreleased
 
+- The webhook source, and its six operations: `createWebhookSource`
+  (`POST /v1/webhook-sources`), `listWebhookSources`
+  (`GET /v1/webhook-sources`), `getWebhookSource` and
+  `deleteWebhookSource` (`GET` and `DELETE /v1/webhook-sources/{id}`),
+  `disableWebhookSource` and `enableWebhookSource`
+  (`POST /v1/webhook-sources/{id}/disable` and `/enable`). The ones that
+  read ask for `webhooks:read` and the others for `webhooks:write`, two
+  scopes the contract already had.
+- The secret of a source is in the response of `createWebhookSource` and
+  in no other: `secret`, with `Cache-Control: no-store` stated on that
+  response.
+- `quota_exceeded` is also the answer of `createWebhookSource` in a
+  workspace that holds as many sources as its quota allows. No new value
+  of `code`.
+
 ## 0.2.0 (2026-12-03)
 
 - The API is every path under `/v1/`, and the contract says so. A path
