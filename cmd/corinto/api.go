@@ -101,6 +101,7 @@ func runAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger
 		Inbox:          inbox,
 		Aggregates:     aggregates,
 		Sources:        webhook.NewSources(pool, sealer, rand.Reader),
+		Conversions:    webhook.NewConversions(pool),
 		Receptions:     receptions,
 		Unread:         unread,
 	})

@@ -312,9 +312,10 @@ func operationsOfTheContract(t *testing.T) []scopedOperation {
 	}
 	const aDay = "from=2026-11-19T00:00:00Z&to=2026-11-20T00:00:00Z"
 	queries := map[string]string{
-		"getLinkMetricsSummary":   aDay,
-		"getLinkMetricsSeries":    aDay + "&granularity=hour",
-		"getLinkMetricsBreakdown": aDay + "&dimension=device",
+		"getLinkMetricsSummary":     aDay,
+		"getLinkMetricsSeries":      aDay + "&granularity=hour",
+		"getLinkMetricsBreakdown":   aDay + "&dimension=device",
+		"getLinkMetricsConversions": aDay,
 	}
 	document, err := contract.Load(t.Context())
 	if err != nil {

@@ -10,6 +10,16 @@ entries of the last release are still under `Unreleased`.
 
 ## Unreleased
 
+- `getLinkMetricsConversions` (`GET /v1/links/{id}/metrics/conversions`):
+  the conversions reported for a link over a period of whole days, in all
+  and by kind, with `limit` kinds named and the rest added up in `other`.
+  It asks for `metrics:read`.
+- A point of `getLinkMetricsSeries` that is a day has
+  `reported_conversions`. A point that is an hour does not.
+- A link keeps 20 kinds of conversion for a day, and counts the
+  conversions of the others under `(other)`. The schema of
+  `conversion.reported.v1` says so where it describes `kind`; what it
+  takes does not change.
 - `receiveConversion` (`POST /v1/receptions/{source_id}`): a webhook
   source reports a conversion in a message of Standard Webhooks that it
   signs. No key opens it, and its headers `webhook-id`,

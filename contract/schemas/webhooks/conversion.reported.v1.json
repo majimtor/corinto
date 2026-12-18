@@ -27,7 +27,7 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         },
         "kind": {
-          "description": "The kind of conversion, in the words of the source: `signup`, `purchase`.",
+          "description": "The kind of conversion, in the words of the source: `signup`, `purchase`. A link keeps 20 kinds for a day: the conversions of a kind that comes after them are counted under `(other)`.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,40}$"
         },

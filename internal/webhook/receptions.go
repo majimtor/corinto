@@ -30,6 +30,23 @@ const (
 	MaxConversionAge = 30 * 24 * time.Hour
 )
 
+// What the conversions of a link are told apart by (PLAN.md section 5).
+const (
+	// MaxKindsPerLinkAndDay is how many kinds the conversions of one link
+	// are counted under for one UTC day. A kind is text that a source
+	// writes: without a bound, a source could have a row kept for every
+	// message it sends.
+	MaxKindsPerLinkAndDay = 20
+	// OtherKinds is what the conversions of the kinds past that bound are
+	// counted under. No source can report it: a kind has no parenthesis.
+	OtherKinds = "(other)"
+
+	// turnOfTheKinds is the first number of the lock under which a kind
+	// that a link does not have yet for a day is given its place: a key of
+	// its own kind, apart from the other locks of the database.
+	turnOfTheKinds = 0x6b696e64 // "kind"
+)
+
 // Why what a message reports is not counted. The first three are of a
 // value that does not have its form, which the contract refuses before
 // they do. The last two are of the moment the conversion occurred at, set
@@ -328,20 +345,57 @@ func (r *Receptions) count(ctx context.Context, arrived arrival, link pgtype.UUI
 			return Reception{}, err
 		}
 	case attributed:
-		_, err = tx.Exec(ctx,
-			`INSERT INTO conversion_daily (link_id, workspace_id, day, kind, conversions)
-			 VALUES ($1, $2, $3, $4, $5)
-			 ON CONFLICT (link_id, day, kind)
-			 DO UPDATE SET conversions = conversion_daily.conversions + EXCLUDED.conversions`,
-			link, arrived.workspace, day, conversion.Kind, conversion.Count)
-		if err != nil {
-			return Reception{}, fmt.Errorf("add a conversion to the aggregate of its link: %w", err)
+		if err := add(ctx, tx, link, arrived.workspace, day, conversion.Kind, conversion.Count); err != nil {
+			return Reception{}, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Reception{}, fmt.Errorf("commit a reception: %w", err)
 	}
 	return reception, nil
+}
+
+// add adds conversions of a kind to the aggregate of a link for a day. A
+// link has MaxKindsPerLinkAndDay kinds in a day at the most: the
+// conversions of a kind that comes after them are counted under
+// OtherKinds, and the receipt keeps the kind that was reported.
+func add(ctx context.Context, tx pgx.Tx, link, workspace pgtype.UUID, day time.Time, kind string, conversions int) error {
+	// A kind the link already has for the day, which is nearly every one.
+	counted, err := tx.Exec(ctx,
+		`UPDATE conversion_daily SET conversions = conversions + $4 WHERE link_id = $1 AND day = $2 AND kind = $3`,
+		link, day, kind, conversions)
+	if err != nil {
+		return fmt.Errorf("add a conversion to the aggregate of its link: %w", err)
+	}
+	if counted.RowsAffected() == 1 {
+		return nil
+	}
+	// A kind the link does not have yet for the day. Whether it is within
+	// the bound depends on how many the link has, so the new kinds of one
+	// link and day are given their place one at a time: two that arrive at
+	// once would each count the kinds without the other. The lock is of
+	// the transaction, and two days or two links that fall on one number
+	// only wait for each other.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2::uuid::text || $3::date::text))`,
+		turnOfTheKinds, link, day); err != nil {
+		return fmt.Errorf("wait for the turn of a new kind of a link: %w", err)
+	}
+	// The kind may have been added while this waited: then it is counted
+	// under its own name, as is one that still fits.
+	_, err = tx.Exec(ctx,
+		`INSERT INTO conversion_daily (link_id, workspace_id, day, kind, conversions)
+		 SELECT $1, $2, $3,
+		        CASE WHEN EXISTS (SELECT 1 FROM conversion_daily WHERE link_id = $1 AND day = $3 AND kind = $4)
+		               OR (SELECT count(*) FROM conversion_daily WHERE link_id = $1 AND day = $3) < $7
+		             THEN $4 ELSE $6 END,
+		        $5
+		 ON CONFLICT (link_id, day, kind)
+		 DO UPDATE SET conversions = conversion_daily.conversions + EXCLUDED.conversions`,
+		link, workspace, day, kind, conversions, OtherKinds, MaxKindsPerLinkAndDay)
+	if err != nil {
+		return fmt.Errorf("add a conversion to the aggregate of its link: %w", err)
+	}
+	return nil
 }
 
 // Unread is why a reception was refused before its body was read. Such a

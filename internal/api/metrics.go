@@ -8,6 +8,7 @@ import (
 	"github.com/majimtor/corinto/internal/ingest"
 	"github.com/majimtor/corinto/internal/link"
 	"github.com/majimtor/corinto/internal/rollup"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 // metrics serves the operations on the metrics of a link. Like the ones on
@@ -17,6 +18,8 @@ type metrics struct {
 	// inbox says how far the events are processed.
 	inbox      *ingest.Store
 	aggregates *rollup.Reader
+	// conversions holds what the webhook sources reported for the links.
+	conversions *webhook.Conversions
 }
 
 // shownMetrics is what every answer about the metrics of a link carries
@@ -156,10 +159,30 @@ func (m metrics) series(w http.ResponseWriter, r *http.Request) {
 	type shownPoint struct {
 		Start time.Time `json:"start"`
 		shownFigures
+		// ReportedConversions is of a point that is a day: a conversion is
+		// counted for its day and for no hour, so a point that is an hour
+		// has none to show, which is not the same as having zero.
+		ReportedConversions *int64 `json:"reported_conversions,omitempty"`
 	}
 	points := make([]shownPoint, len(series))
 	for i, point := range series {
-		points[i] = shownPoint{point.Start, showFigures(point.Figures)}
+		points[i] = shownPoint{Start: point.Start, shownFigures: showFigures(point.Figures)}
+	}
+	if by == rollup.ByDay {
+		reported, err := m.conversions.ByDay(r.Context(), about.LinkID, asked.From(), asked.To())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		on := make(map[int64]int64, len(reported))
+		for _, day := range reported {
+			on[day.Day.Unix()] = day.Conversions
+		}
+		for i := range points {
+			// A day without conversions has zero of them.
+			conversions := on[points[i].Start.Unix()]
+			points[i].ReportedConversions = &conversions
+		}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		shownMetrics
@@ -205,4 +228,51 @@ func (m metrics) breakdown(w http.ResponseWriter, r *http.Request) {
 		Items     []shownShare     `json:"items"`
 		Other     int64            `json:"other"`
 	}{about, dimension, items, other})
+}
+
+// reported serves the conversions of a link over a period of whole days:
+// how many were reported, and of which kinds. It says nothing of how far
+// the events are processed or of the rules that classified them, which are
+// of the requests to the link: a conversion is counted when its message is
+// accepted (docs/delivery-semantics.md, section "Conversions").
+func (m metrics) reported(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	// The validation of the contract has checked the limit and written the
+	// default in its place when none was sent.
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil {
+		writeRejected(w, rejection{In: inQuery, Field: "limit", Code: ReasonInvalid})
+		return
+	}
+	asked, ok := period(w, r, rollup.ByDay)
+	if !ok {
+		return
+	}
+	id, demo, err := m.links.InWorkspace(ctx, principalOf(ctx).WorkspaceID, r.PathValue("id"))
+	if err != nil {
+		refuse(w, r, err)
+		return
+	}
+	total, kinds, other, err := m.conversions.ByKind(ctx, id, asked.From(), asked.To(), limit)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	type shownKind struct {
+		Kind        string `json:"kind"`
+		Conversions int64  `json:"reported_conversions"`
+	}
+	items := make([]shownKind, len(kinds))
+	for i, kind := range kinds {
+		items[i] = shownKind{kind.Kind, kind.Conversions}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		LinkID      string      `json:"link_id"`
+		From        time.Time   `json:"from"`
+		To          time.Time   `json:"to"`
+		Synthetic   bool        `json:"synthetic"`
+		Conversions int64       `json:"reported_conversions"`
+		Items       []shownKind `json:"items"`
+		Other       int64       `json:"other"`
+	}{id, asked.From(), asked.To(), demo, total, items, other})
 }
