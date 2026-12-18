@@ -257,8 +257,9 @@ accepted receptions for 30 days.
 
 The schema admits no additional property, so there is no field where
 personal data could travel. `kind` is 1 to 40 characters of `a-z`, `0-9`
-and underscore; `count` is 1 to 1,000; `occurred_at` is neither in the
-future nor older than 30 days.
+and underscore; `count` is 1 to 1,000; `occurred_at` is no more than five
+minutes ahead of the clock of the server, which is as far as the timestamp
+of a message may be, and no more than 30 days behind it.
 
 | Situation | Response |
 | --- | --- |
@@ -351,8 +352,9 @@ package:
 - `ingest`: `event_inbox`, `event_dead_letters`, `pipeline_counters`.
 - `rollup`: `link_hourly`, `link_daily_dimension`, `rule_versions`,
   `retention_runs`.
-- `webhook`: `webhook_sources`, `webhook_receipts`, `conversion_daily`;
-  from S4, `webhook_destinations` and `webhook_deliveries`.
+- `webhook`: `webhook_sources`, `webhook_receipts`,
+  `webhook_reception_counts`, `conversion_daily`; from S4,
+  `webhook_destinations` and `webhook_deliveries`.
 
 Migrations are SQL files applied by `corinto migrate`, which runs them with
 `goose` as a library, under the engineering rules on schema and migrations.
