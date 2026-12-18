@@ -46,7 +46,7 @@ info:
     to and the host serves next to it.
   # The version of the release this document belongs to. The release tool
   # writes it, on the line that carries its mark.
-  version: 0.2.1 # x-release-please-version
+  version: 0.3.0 # x-release-please-version
   license:
     name: MIT
     identifier: MIT

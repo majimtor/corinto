@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0](https://github.com/majimtor/corinto/compare/v0.2.1...v0.3.0) (2026-12-18)
+
+
+### Features
+
+* **api:** list the receipts of a source and count its receptions by day ([#120](https://github.com/majimtor/corinto/issues/120)) ([1b2401e](https://github.com/majimtor/corinto/commit/1b2401ed941a7448b7759316630bc34694dc1880))
+* **api:** manage webhook sources and require their sealing key ([#111](https://github.com/majimtor/corinto/issues/111)) ([e616d3d](https://github.com/majimtor/corinto/commit/e616d3df3ba8cdabcddd9f30b90f4f5d9ef761a2))
+* **api:** report the conversions of a link, by kind and by day ([#119](https://github.com/majimtor/corinto/issues/119)) ([89a7b18](https://github.com/majimtor/corinto/commit/89a7b189f359322b8211d0909d99dc6f3ba5ac04))
+* **api:** take the conversions that the webhook sources report ([#116](https://github.com/majimtor/corinto/issues/116)) ([4ee1cc9](https://github.com/majimtor/corinto/commit/4ee1cc95799d417d5ffad3a35bb841a863b77a2e))
+* **rollup:** keep receipts 30 days and erase the figures of deleted links ([#121](https://github.com/majimtor/corinto/issues/121)) ([983427b](https://github.com/majimtor/corinto/commit/983427b69f97f32c1051f1a55596d45ed24ede43))
+* **webhook:** sign and verify the messages of Standard Webhooks ([#108](https://github.com/majimtor/corinto/issues/108)) ([e211faa](https://github.com/majimtor/corinto/commit/e211faa35ec4084c2da0ec9f51e7997ef786651b))
+* **webhook:** store the receptions and count each conversion once ([#113](https://github.com/majimtor/corinto/issues/113)) ([397b062](https://github.com/majimtor/corinto/commit/397b0624dd6fa7df9a8d8c0179e9c1fe1c36e1ce))
+* **webhook:** store the sources with their secrets sealed ([#110](https://github.com/majimtor/corinto/issues/110)) ([7a2cec7](https://github.com/majimtor/corinto/commit/7a2cec72ae8567a53f5175e541d23f499587ef26))
+
+
+### Bug Fixes
+
+* **api:** place the faults of both validators of the contract ([#112](https://github.com/majimtor/corinto/issues/112)) ([2582f5d](https://github.com/majimtor/corinto/commit/2582f5d8a00041ce2f556f5bf4fb4397abbe8e20))
+* **api:** refuse a body with anything after its JSON value ([#117](https://github.com/majimtor/corinto/issues/117)) ([0975843](https://github.com/majimtor/corinto/commit/0975843ba96e2a977d0c6dd7028da3f632ca1435))
+
 ## [0.2.1](https://github.com/majimtor/corinto/compare/v0.2.0...v0.2.1) (2026-12-08)
 
 
