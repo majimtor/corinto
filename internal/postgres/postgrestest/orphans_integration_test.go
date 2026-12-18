@@ -112,10 +112,11 @@ func TestTheContainerOfARunThatIsGoneIsRemovedAndNoOther(t *testing.T) {
 	}
 }
 
-// Several test binaries start at once and find the same containers. One of
-// them removes each, and the others are told by Docker that its removal is
-// already in progress, or that it does not exist: for them that is not a
-// failure, and when they go on the container is not there.
+// Several test binaries start at once and find the same containers. Each
+// asks Docker to remove them. Docker may tell more than one that it removed
+// a container, or tell the others that its removal is already in progress,
+// or that it does not exist: none of that is a failure, and when they go on
+// the container is not there.
 func TestRunsThatStartAtOnceRemoveTheSameContainersWithoutFailing(t *testing.T) {
 	ctx := t.Context()
 	t.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")
@@ -156,17 +157,13 @@ func TestRunsThatStartAtOnceRemoveTheSameContainersWithoutFailing(t *testing.T) 
 			t.Errorf("the container %.12s is still there", id)
 		}
 	}
-	removed := 0
+	// Which run took a container away is not told apart, and neither is
+	// how many say they did: Docker has answered two runs that asked at
+	// once that each removed the same one.
 	for run := range notes {
 		if strings.Contains(notes[run].String(), "was not removed") {
 			t.Errorf("run %d says a removal failed: %s", run, notes[run].String())
 		}
-		removed += strings.Count(notes[run].String(), "removed a container left by an earlier run ("+label+")")
-	}
-	// A container is removed by one run at the most. Another test binary
-	// of this same go test may have taken some first.
-	if removed > len(left) {
-		t.Errorf("%d removals of %d containers", removed, len(left))
 	}
 }
 
