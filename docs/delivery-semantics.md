@@ -304,8 +304,15 @@ as those receipts are kept, which is as long as their identifiers are
 remembered. The day is the one the conversion occurred on, in UTC, as its
 source says. The receipts of a source divide into accepted, duplicate and
 refused, and the accepted into attributed and not attributed.
-Test: `TestTheConversionsAddUpToTheirReceipts` in `internal/webhook`,
-against PostgreSQL.
+
+A link keeps 20 kinds for a day (PLAN.md section 5). The conversions of a
+kind that comes after them are counted under `(other)`, and their receipts
+keep the kind that was reported: for those kinds the sum above holds of
+`(other)` and of their receipts together, and for the link and the day as a
+whole it holds as it did.
+Tests: `TestTheConversionsAddUpToTheirReceipts` and
+`TestAKindPastTheOnesALinkKeepsForADayIsCountedWithTheOthers` in
+`internal/webhook`, against PostgreSQL.
 
 ### When a reception fails
 

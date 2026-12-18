@@ -56,6 +56,9 @@ type Settings struct {
 	// Sources holds the webhook sources the operations read and write,
 	// with the secret of each sealed.
 	Sources *webhook.Sources
+	// Conversions holds what the sources reported for the links, which the
+	// metrics of a link read.
+	Conversions *webhook.Conversions
 	// Receptions takes the messages that reach the sources. It is built
 	// with the reader of this package, ConversionReader, which knows what
 	// the contract takes for one. Unread counts the receptions that are

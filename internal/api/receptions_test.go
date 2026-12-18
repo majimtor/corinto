@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/majimtor/corinto/contract"
+	"github.com/majimtor/corinto/internal/auth"
 	"github.com/majimtor/corinto/internal/limits"
 	"github.com/majimtor/corinto/internal/webhook"
 )
@@ -198,6 +200,69 @@ func TestTheLimitsOfAReceptionAreTheOnesThePlanStates(t *testing.T) {
 		if !strings.Contains(string(plan), row) {
 			t.Errorf("PLAN.md does not have the row %q", row)
 		}
+	}
+}
+
+// The contract states how many kinds an answer about the conversions of a
+// link names, and how many a link keeps for a day; the reads and the store
+// keep the same numbers, and so does PLAN.md section 5, which is where the
+// bound of a day is decided.
+func TestTheBoundsOfTheContractAreTheBoundsOfTheKindsOfALink(t *testing.T) {
+	document := loadContract(t)
+	var limit *openapi3.Schema
+	for _, parameter := range document.Paths.Find("/v1/links/{id}/metrics/conversions").Get.Parameters {
+		if parameter.Value != nil && parameter.Value.Name == "limit" {
+			limit = parameter.Value.Schema.Value
+		}
+	}
+	if limit == nil || limit.Min == nil || limit.Max == nil {
+		t.Fatal("the contract leaves the kinds of an answer without a bound")
+	}
+	if *limit.Min != 1 || *limit.Max != webhook.MaxKinds || fmt.Sprint(limit.Default) != fmt.Sprint(webhook.DefaultKinds) {
+		t.Errorf("an answer names from %v to %v kinds in the contract, %v unless asked; the reads take up to %d, and %d",
+			*limit.Min, *limit.Max, limit.Default, webhook.MaxKinds, webhook.DefaultKinds)
+	}
+	// The operation is one of the metrics of a link and asks for what they
+	// ask, and a point of a series has a place for the conversions of a day.
+	operation := document.Paths.Find("/v1/links/{id}/metrics/conversions").Get
+	if asked, err := requirementOf(operation); err != nil || asked.scope != auth.ScopeMetricsRead {
+		t.Errorf("the conversions of a link ask for %q (%v), want %s", asked.scope, err, auth.ScopeMetricsRead)
+	}
+	documented := false
+	for _, part := range document.Components.Schemas["MetricsPoint"].Value.AllOf {
+		if of := part.Value.Properties["reported_conversions"]; of != nil {
+			documented = !slices.Contains(part.Value.Required, "reported_conversions")
+		}
+	}
+	if !documented {
+		t.Error("a point of a series does not have the conversions of a day as something it may carry")
+	}
+	answer := document.Components.Schemas["MetricsConversions"].Value
+	if items := answer.Properties["items"].Value.MaxItems; items == nil || *items != webhook.MaxKinds {
+		t.Errorf("an answer has up to %v items in the contract and %d in the reads", items, webhook.MaxKinds)
+	}
+	if webhook.MaxKindsPerLinkAndDay != 20 || webhook.OtherKinds != "(other)" {
+		t.Errorf("a link keeps %d kinds for a day and counts the rest under %s", webhook.MaxKindsPerLinkAndDay, webhook.OtherKinds)
+	}
+	oneLine := func(text string) string { return strings.Join(strings.Fields(text), " ") }
+	event := document.Paths.Find(receptionsPath + "{source_id}").Post.RequestBody.Value.Content["application/json"].Schema.Value
+	plan, err := os.ReadFile("../../PLAN.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for where, c := range map[string]struct{ text, said string }{
+		"the answer":             {answer.Properties["other"].Value.Description, "the kinds past the 20 a link keeps for a day"},
+		"the schema of an event": {event.Properties["data"].Value.Properties["kind"].Value.Description, "A link keeps 20 kinds for a day: the conversions of a kind that comes after them are counted under `(other)`"},
+		"PLAN.md":                {string(plan), "at most 20 kinds per link and day, the rest under `(other)`"},
+	} {
+		if !strings.Contains(oneLine(c.text), c.said) {
+			t.Errorf("%s does not say %q", where, c.said)
+		}
+	}
+	// No source can report the name the others are counted under: the
+	// schema of a kind does not match it.
+	if pattern := event.Properties["data"].Value.Properties["kind"].Value.Pattern; regexp.MustCompile(pattern).MatchString(webhook.OtherKinds) {
+		t.Errorf("the kind of an event, %s, takes %s", pattern, webhook.OtherKinds)
 	}
 }
 

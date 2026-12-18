@@ -12,7 +12,9 @@ import (
 // identifier the contract gives it.
 func operations(document []byte, settings Settings, now func() time.Time) map[string]http.Handler {
 	links := links{store: settings.Links, now: now}
-	metrics := metrics{links: settings.Links, inbox: settings.Inbox, aggregates: settings.Aggregates}
+	metrics := metrics{
+		links: settings.Links, inbox: settings.Inbox, aggregates: settings.Aggregates, conversions: settings.Conversions,
+	}
 	ingestion := ingestion{inbox: settings.Inbox, aggregates: settings.Aggregates}
 	sources := sources{store: settings.Sources}
 	reception := &reception{
@@ -31,10 +33,11 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 		"enableLink":  http.HandlerFunc(links.enable),
 		"deleteLink":  http.HandlerFunc(links.delete),
 
-		"getLinkMetricsSummary":   http.HandlerFunc(metrics.summary),
-		"getLinkMetricsSeries":    http.HandlerFunc(metrics.series),
-		"getLinkMetricsBreakdown": http.HandlerFunc(metrics.breakdown),
-		"getIngestionStatus":      http.HandlerFunc(ingestion.status),
+		"getLinkMetricsSummary":     http.HandlerFunc(metrics.summary),
+		"getLinkMetricsSeries":      http.HandlerFunc(metrics.series),
+		"getLinkMetricsBreakdown":   http.HandlerFunc(metrics.breakdown),
+		"getLinkMetricsConversions": http.HandlerFunc(metrics.reported),
+		"getIngestionStatus":        http.HandlerFunc(ingestion.status),
 
 		"createWebhookSource":  http.HandlerFunc(sources.create),
 		"listWebhookSources":   http.HandlerFunc(sources.list),

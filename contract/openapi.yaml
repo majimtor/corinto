@@ -430,7 +430,9 @@ paths:
         `from` and `to`, in order. An hour or a day in which nothing
         happened is there, with zeros. By the hour, `from` and `to` are on
         the hour and at most 31 days apart; by the day, they are at
-        midnight in UTC.
+        midnight in UTC. A point that is a day also has the conversions
+        reported for it. A point that is an hour does not: a conversion is
+        counted for its day.
       security:
         - apiKey: [metrics:read]
       parameters:
@@ -509,6 +511,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MetricsBreakdown"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/links/{id}/metrics/conversions:
+    parameters:
+      - $ref: "#/components/parameters/LinkId"
+    get:
+      operationId: getLinkMetricsConversions
+      summary: The conversions reported for a link, by kind.
+      description: >-
+        Returns how many conversions the webhook sources of the workspace
+        reported for the link between `from` and `to`, which are at
+        midnight in UTC, and the kinds with the most of them. A conversion
+        is counted for the day its source says it occurred on, and for no
+        hour. It is what a source says: nothing checks that it happened, or
+        that it followed a click. It is counted when its message is
+        accepted, so the answer reaches the moment it is given.
+      security:
+        - apiKey: [metrics:read]
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - name: limit
+          in: query
+          description: >-
+            The most kinds to name. The conversions of the others are
+            added up in `other`.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: The conversions of the period.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricsConversions"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1380,7 +1435,9 @@ components:
       type: string
       enum: [chrome, safari, firefox, edge, opera, samsung_internet, other]
     Metrics:
-      description: What every answer about the metrics of a link carries.
+      description: >-
+        What every answer about the requests to a link carries: its
+        summary, its series and its breakdowns.
       type: object
       required: [link_id, from, to, processed_through, synthetic, rule_versions]
       properties:
@@ -1495,6 +1552,13 @@ components:
               description: The beginning of the hour or of the day.
               type: string
               format: date-time
+            reported_conversions:
+              description: >-
+                The conversions reported for the day, of every kind
+                together. It is in a point that is a day, and in no point
+                that is an hour.
+              type: integer
+              minimum: 0
         - $ref: "#/components/schemas/Figures"
     MetricsBreakdown:
       allOf:
@@ -1530,6 +1594,61 @@ components:
             value of `Browser`.
           type: string
         estimated_human_clicks:
+          type: integer
+          minimum: 0
+    MetricsConversions:
+      description: >-
+        The conversions that the webhook sources of the workspace reported
+        for a link over a period of whole days of UTC.
+      type: object
+      required: [link_id, from, to, synthetic, reported_conversions, items, other]
+      properties:
+        link_id:
+          type: string
+        from:
+          description: The beginning of the period, which is part of it.
+          type: string
+          format: date-time
+        to:
+          description: The end of the period, which is not part of it.
+          type: string
+          format: date-time
+        synthetic:
+          description: >-
+            Whether the conversions are generated and not reported by a
+            system of the workspace. True in a demo workspace.
+          type: boolean
+        reported_conversions:
+          description: >-
+            How many conversions were reported for the link in the period,
+            of every kind together.
+          type: integer
+          minimum: 0
+        items:
+          description: >-
+            The kinds with the most conversions, the most reported first,
+            and at most `limit` of them.
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ConversionKind"
+        other:
+          description: >-
+            The conversions of the kinds that `items` does not name: the
+            ones past `limit` and the kinds past the 20 a link keeps for a
+            day.
+          type: integer
+          minimum: 0
+    ConversionKind:
+      type: object
+      required: [kind, reported_conversions]
+      properties:
+        kind:
+          description: >-
+            The kind of conversion, in the words of the source that
+            reported it.
+          type: string
+        reported_conversions:
           type: integer
           minimum: 0
     IngestionStatus:

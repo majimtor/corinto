@@ -447,7 +447,7 @@ func TestTheMetricsOfADemoWorkspaceSayTheyAreSynthetic(t *testing.T) {
 	target := s.newTarget(t, demo)
 	from, to := metricsDay, metricsDay.Add(24*time.Hour)
 	for operation, more := range map[string][]string{
-		"summary": nil, "series": {"granularity", "hour"}, "breakdown": {"dimension", "browser"},
+		"summary": nil, "series": {"granularity", "hour"}, "breakdown": {"dimension", "browser"}, "conversions": nil,
 	} {
 		if got, body := s.metrics(t, key, target.ID, operation, from, to, more...); !got.Synthetic {
 			t.Errorf("the %s of a link of a demo workspace does not say that it is synthetic: %s", operation, body)
@@ -507,6 +507,15 @@ func TestAPeriodThatIsNotOneIsRejectedWithItsReason(t *testing.T) {
 		{"no value at all", "breakdown", query("from", day19, "to", day20, "dimension", "device", "limit", "0"), []rejection{{inQuery, "limit", ReasonInvalid}}},
 		{"101 values", "breakdown", query("from", day19, "to", day20, "dimension", "device", "limit", "101"), []rejection{{inQuery, "limit", ReasonInvalid}}},
 		{"a limit that is not a number", "breakdown", query("from", day19, "to", day20, "dimension", "device", "limit", "many"), []rejection{{inQuery, "limit", ReasonInvalid}}},
+
+		{"conversions of no period", "conversions", "", []rejection{{inQuery, "from", ReasonRequired}, {inQuery, "to", ReasonRequired}}},
+		{"conversions of hours", "conversions", query("from", hour10, "to", hour11), []rejection{{inQuery, "from", ReasonNotAligned}}},
+		{"conversions up to an hour", "conversions", query("from", day19, "to", "2026-11-20T10:00:00Z"), []rejection{{inQuery, "to", ReasonNotAligned}}},
+		{"conversions of a day that ends when it begins", "conversions", query("from", day19, "to", day19), []rejection{{inQuery, "to", ReasonNotAfterFrom}}},
+		{"398 days of conversions", "conversions", query("from", "2025-10-17T00:00:00Z", "to", "2026-11-19T00:00:00Z"), []rejection{{inQuery, "to", ReasonPeriodTooLong}}},
+		{"no kind at all", "conversions", query("from", day19, "to", day20, "limit", "0"), []rejection{{inQuery, "limit", ReasonInvalid}}},
+		{"101 kinds", "conversions", query("from", day19, "to", day20, "limit", "101"), []rejection{{inQuery, "limit", ReasonInvalid}}},
+		{"kinds that are not a number", "conversions", query("from", day19, "to", day20, "limit", "many"), []rejection{{inQuery, "limit", ReasonInvalid}}},
 	} {
 		response, body := s.do(t, key, http.MethodGet, "/v1/links/"+target.ID+"/metrics/"+c.operation+"?"+c.query, nil)
 		if response.status != http.StatusBadRequest || code(t, body) != CodeInvalidRequest || !slices.Equal(rejected(t, body), c.want) {
@@ -520,10 +529,12 @@ func TestAPeriodThatIsNotOneIsRejectedWithItsReason(t *testing.T) {
 
 	// At the bounds, a period is one: 397 days, 744 hours, 100 values.
 	for name, path := range map[string]string{
-		"397 days":            "summary?" + query("from", "2025-10-18T00:00:00Z", "to", "2026-11-19T00:00:00Z"),
-		"397 days by the day": "series?" + query("from", "2025-10-18T00:00:00Z", "to", "2026-11-19T00:00:00Z", "granularity", "day"),
-		"744 hours":           "series?" + query("from", "2026-10-19T00:00:00Z", "to", "2026-11-19T00:00:00Z", "granularity", "hour"),
-		"100 values":          "breakdown?" + query("from", day19, "to", day20, "dimension", "referrer_host", "limit", "100"),
+		"397 days":                "summary?" + query("from", "2025-10-18T00:00:00Z", "to", "2026-11-19T00:00:00Z"),
+		"397 days by the day":     "series?" + query("from", "2025-10-18T00:00:00Z", "to", "2026-11-19T00:00:00Z", "granularity", "day"),
+		"744 hours":               "series?" + query("from", "2026-10-19T00:00:00Z", "to", "2026-11-19T00:00:00Z", "granularity", "hour"),
+		"100 values":              "breakdown?" + query("from", day19, "to", day20, "dimension", "referrer_host", "limit", "100"),
+		"397 days of conversions": "conversions?" + query("from", "2025-10-18T00:00:00Z", "to", "2026-11-19T00:00:00Z"),
+		"100 kinds":               "conversions?" + query("from", day19, "to", day20, "limit", "100"),
 	} {
 		if response, body := s.do(t, key, http.MethodGet, "/v1/links/"+target.ID+"/metrics/"+path, nil); response.status != http.StatusOK {
 			t.Errorf("%s = %d %s, want 200", name, response.status, body)

@@ -218,7 +218,9 @@ and browser family. The breakdowns count estimated human clicks and no
 other request. The referrer host comes from the requester: at most
 100 distinct hosts per link and day, the rest under `(other)`, and the
 clicks that name no referrer under `(none)`, always
-rendered as text. The panel shows times in UTC and says so. Raw events are
+rendered as text. Conversions are counted per link, UTC day and kind. The
+kind comes from the source: at most 20 kinds per link and day, the rest
+under `(other)`. The panel shows times in UTC and says so. Raw events are
 kept 30 days and aggregates 13 months; a daily job deletes what is due
 and shows when it last ran (ADR 0010). An event is due 30 days after it was
 accepted, once it has been processed: one that still waits is not deleted.
@@ -324,7 +326,8 @@ Three contracts, each with one source (ADR 0011).
   it is counted by, hours or days of UTC. It has at most 397 days, the
   longest 13 months can be, and a series at most 744 points, the hours of
   31 days. A breakdown names at most 100 values, 20 unless asked, and adds
-  up the rest.
+  up the rest, and so do the conversions of a link with their kinds. They
+  are asked for by whole days, since a conversion is counted for no hour.
 - **Ingestion status** returns the terms of the reconciliation of the
   workspace (section 4) for its last days of UTC, 7 unless asked and 31 at
   the most, with the instant up to which data is processed and when the
@@ -337,8 +340,8 @@ Three contracts, each with one source (ADR 0011).
 Operations by slice. S1: links (create, read, list, update, disable,
 enable, delete), metrics (summary, series, breakdown), ingestion status,
 health and the key of the request. S2 adds none: sessions and keys are
-handled in the panel's pages. S3: sources, reception and receipts. S4:
-destinations, deliveries and retry.
+handled in the panel's pages. S3: sources, reception, receipts and the
+conversions of a link. S4: destinations, deliveries and retry.
 
 The contract stays on OpenAPI 3.1, and both validations use
 `getkin/kin-openapi`. Section 21 records the trial that decided it.
