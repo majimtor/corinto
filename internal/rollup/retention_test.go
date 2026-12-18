@@ -5,18 +5,41 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
-// The two periods of PLAN.md section 5, written here a second time on
-// purpose: what is deleted and when is a promise, not a setting.
+// The periods of PLAN.md section 5, written here a second time on purpose:
+// what is deleted and when is a promise, not a setting. A receipt is kept
+// as long as the days the receptions of a source are counted for, so that
+// every day of an answer has all its receipts.
 func TestThePeriodsAreTheOnesThePlanStates(t *testing.T) {
 	if RawEventsFor != 30*24*time.Hour || AggregatesForMonths != 13 {
 		t.Errorf("raw events are kept %s and aggregates %d months", RawEventsFor, AggregatesForMonths)
+	}
+	if webhook.ReceiptsFor != 30*24*time.Hour || webhook.MaxReceptionDays != int(webhook.ReceiptsFor/(24*time.Hour)) {
+		t.Errorf("receipts are kept %s, and the receptions of a source are counted for %d days", webhook.ReceiptsFor, webhook.MaxReceptionDays)
+	}
+	plan, err := os.ReadFile("../../PLAN.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(plan)), " ")
+	for _, said := range []string{
+		"Raw events are kept 30 days and aggregates 13 months",
+		"A receipt of a webhook source is due 30 days after its message arrived",
+		"the conversions and the counts of the receptions are kept as long as the aggregates",
+		"The same job erases the figures of the links that were deleted since it last ran",
+	} {
+		if !strings.Contains(text, said) {
+			t.Errorf("PLAN.md does not say %q", said)
+		}
 	}
 }
 

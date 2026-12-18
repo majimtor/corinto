@@ -296,8 +296,9 @@ paths:
       summary: Delete a link.
       description: >-
         Erases what the link led to and what described it, for good. Its
-        short identifier is never issued again. A blocked link can be
-        deleted.
+        short identifier is never issued again. Its figures, the requests
+        and the conversions, are read by nobody from then on, and erased
+        within a day. A blocked link can be deleted.
       security:
         - apiKey: [links:write]
       responses:

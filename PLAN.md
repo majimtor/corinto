@@ -94,9 +94,10 @@ optional expiry and a state.
   link; links are grouped by campaign or tag.
 - States: `active` and `disabled`, chosen by the owner and reversible;
   `blocked`, set by the operator; `deleted`, terminal, which erases the
-  destination, attributes and analytics and leaves a tombstone holding the
-  identifier. Expiry is not a stored state: it is derived from `expires_at`
-  on every request. Every change increments the link's version.
+  destination and the attributes at once and the analytics within a day
+  (section 5), and leaves a tombstone holding the identifier. Expiry is
+  not a stored state: it is derived from `expires_at` on every request.
+  Every change increments the link's version.
 
 **Redirect domain.** One in the first stretch. A link stores it from the
 start so that customer domains are an addition, not a migration.
@@ -110,7 +111,9 @@ resources: they are inserted, aggregated and deleted by retention
 (sections 4 to 6).
 
 Identifiers exposed by the API are opaque strings; the contract does not
-promise their format.
+promise their format to whoever reads one. What a source writes is checked
+against the form they have: the link an event names, and the source in the
+path it posts to (section 6).
 
 ## 3. The redirect
 
@@ -225,7 +228,12 @@ kept 30 days and aggregates 13 months; a daily job deletes what is due
 and shows when it last ran (ADR 0010). An event is due 30 days after it was
 accepted, once it has been processed: one that still waits is not deleted.
 A dead-lettered event is due 30 days after it was set aside. The counts of
-the reconciliation are kept as long as the aggregates. An analytical store
+the reconciliation are kept as long as the aggregates. A receipt of a
+webhook source is due 30 days after its message arrived, which is how long
+an identifier is remembered (section 6); the conversions and the counts of
+the receptions are kept as long as the aggregates. The same job erases the
+figures of the links that were deleted since it last ran, clicks and
+conversions, whatever their day. An analytical store
 enters only if a
 panel query over the seed misses its objective (section 15).
 

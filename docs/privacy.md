@@ -53,8 +53,8 @@ the panel say when it last finished.
 | --- | --- | --- |
 | Access event (`event_inbox`) | Its identifier, the link and its workspace, the time to the second, the outcome, the method, the referrer host, the device class, the browser family, the traffic class with the rule that gave it and the version of the rules, and when it was accepted and when it was processed | 30 days after it was accepted, once it has been processed |
 | Event set aside (`event_dead_letters`) | The same, and why the database did not take it: an error code and the name of a constraint | 30 days after it was set aside |
-| Hourly series (`link_hourly`) | A count per link, hour of UTC, outcome and traffic class | 13 months after its day |
-| Daily breakdowns (`link_daily_dimension`) | A count of estimated human clicks per link, day of UTC and one value of one dimension: referrer host, device class or browser family. Never two dimensions together | 13 months after its day |
+| Hourly series (`link_hourly`) | A count per link, hour of UTC, outcome and traffic class | 13 months after its day, or by the daily job that follows the deletion of its link |
+| Daily breakdowns (`link_daily_dimension`) | A count of estimated human clicks per link, day of UTC and one value of one dimension: referrer host, device class or browser family. Never two dimensions together | 13 months after its day, or by the daily job that follows the deletion of its link |
 | Reconciliation counts (`pipeline_counters`) | Counts per workspace and day of UTC: how many responses were served and what became of their events | With the aggregates of that day |
 | Versions of the rules (`rule_versions`) | For each version of the classification rules, the first and the last hour in which it classified an event | Never. It describes the rules, not an access |
 | Retention runs (`retention_runs`) | When the job ran and how many rows it deleted | 13 months after the run |

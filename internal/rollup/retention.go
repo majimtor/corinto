@@ -10,6 +10,7 @@ import (
 
 	"github.com/majimtor/corinto/internal/auth"
 	"github.com/majimtor/corinto/internal/ingest"
+	"github.com/majimtor/corinto/internal/webhook"
 )
 
 // How long things are kept. PLAN.md section 5 states the two periods.
@@ -124,20 +125,22 @@ func (r *Retention) Sweep(ctx context.Context) (bool, error) {
 // run is one run: a row that says it began, the deletions, and the end.
 func (r *Retention) run(ctx context.Context) error {
 	var (
-		id       string
-		raw, day time.Time
+		id                 string
+		raw, day, receipts time.Time
 	)
 	// The moment of the run is the one of the database, whose clock wrote
 	// the moments the run compares it with, and so is its calendar: raw
 	// is the moment before which raw events are due, and day the midnight
 	// in UTC before which aggregates are. Aggregates are of UTC days, and
-	// are deleted by whole days.
+	// are deleted by whole days. receipts is the moment before which the
+	// receipts of the webhook sources are due.
 	err := r.pool.QueryRow(ctx,
 		`INSERT INTO retention_runs DEFAULT VALUES
 		 RETURNING id::text,
 		           started_at - make_interval(secs => $1),
-		           (date_trunc('day', started_at AT TIME ZONE 'UTC') - make_interval(months => $2)) AT TIME ZONE 'UTC'`,
-		RawEventsFor.Seconds(), AggregatesForMonths).Scan(&id, &raw, &day)
+		           (date_trunc('day', started_at AT TIME ZONE 'UTC') - make_interval(months => $2)) AT TIME ZONE 'UTC',
+		           started_at - make_interval(secs => $3)`,
+		RawEventsFor.Seconds(), AggregatesForMonths, webhook.ReceiptsFor.Seconds()).Scan(&id, &raw, &day, &receipts)
 	if err != nil {
 		return fmt.Errorf("begin a retention run: %w", err)
 	}
@@ -161,6 +164,25 @@ func (r *Retention) run(ctx context.Context) error {
 		// deletes: they are not kept for a time, and a run is when their
 		// rows are taken away.
 		{"sessions", func(ctx context.Context) (int, error) { return auth.DeleteEndedSessions(ctx, r.pool, r.batch) }},
+		// What the webhook sources left: the receipts of their messages,
+		// and the conversions of the days whose aggregates are due.
+		{"receipts", func(ctx context.Context) (int, error) { return webhook.DeleteReceipts(ctx, r.pool, receipts, r.batch) }},
+		{"conversion_rows", func(ctx context.Context) (int, error) { return webhook.DeleteConversions(ctx, r.pool, day, r.batch) }},
+		// The figures of the links that were deleted since the last run
+		// (PLAN.md section 2), whatever their day. An event of such a link
+		// that was still on its way when the link was deleted is counted
+		// after it, and the next run erases that too.
+		{"erased_rows", func(ctx context.Context) (int, error) {
+			return r.change(ctx, `DELETE FROM link_hourly WHERE ctid IN (
+			    SELECT h.ctid FROM link_hourly AS h JOIN links AS l ON l.id = h.link_id WHERE l.state = 'deleted' LIMIT $1)`, r.batch)
+		}},
+		{"erased_rows", func(ctx context.Context) (int, error) {
+			return r.change(ctx, `DELETE FROM link_daily_dimension WHERE ctid IN (
+			    SELECT d.ctid FROM link_daily_dimension AS d JOIN links AS l ON l.id = d.link_id WHERE l.state = 'deleted' LIMIT $1)`, r.batch)
+		}},
+		{"erased_rows", func(ctx context.Context) (int, error) {
+			return webhook.DeleteConversionsOfDeletedLinks(ctx, r.pool, r.batch)
+		}},
 	} {
 		// In batches, until one comes back short. What each deleted is
 		// written at once: a run that stops halfway says how far it got.
@@ -178,21 +200,30 @@ func (r *Retention) run(ctx context.Context) error {
 			}
 		}
 	}
-	// The counters of a day and the runs themselves are a few rows.
+	// The counters of a day, the counts of the receptions of a day and the
+	// runs themselves are a few rows.
 	counters, err := r.within(ctx, func(ctx context.Context) (int, error) { return r.inbox.DeleteCounters(ctx, day) })
+	if err != nil {
+		return err
+	}
+	receptions, err := r.within(ctx, func(ctx context.Context) (int, error) { return webhook.DeleteReceptionCounts(ctx, r.pool, day) })
 	if err != nil {
 		return err
 	}
 	if _, err := r.change(ctx, `DELETE FROM retention_runs WHERE started_at < $1`, day); err != nil {
 		return err
 	}
-	if _, err := r.change(ctx, `UPDATE retention_runs SET counters = $2, finished_at = now() WHERE id = $1::uuid`, id, counters); err != nil {
+	if _, err := r.change(ctx,
+		`UPDATE retention_runs SET counters = $2, reception_counts = $3, finished_at = now() WHERE id = $1::uuid`,
+		id, counters, receptions); err != nil {
 		return err
 	}
 	r.logger.InfoContext(ctx, "the retention run finished",
 		"inbox_events", deleted["inbox_events"], "dead_letters", deleted["dead_letters"],
 		"hourly_rows", deleted["hourly_rows"], "daily_rows", deleted["daily_rows"],
-		"sessions", deleted["sessions"], "counters", counters)
+		"sessions", deleted["sessions"], "counters", counters,
+		"receipts", deleted["receipts"], "conversion_rows", deleted["conversion_rows"],
+		"reception_counts", receptions, "erased_rows", deleted["erased_rows"])
 	return nil
 }
 
