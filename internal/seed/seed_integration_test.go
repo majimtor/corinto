@@ -8,7 +8,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,7 +93,10 @@ func (s *stage) number(t *testing.T, query string, arguments ...any) int64 {
 
 // The tables a workspace has rows in, in the order in which a count of
 // them is written down.
-var tables = []string{"links", "api_keys", "event_inbox", "link_hourly", "link_daily_dimension", "pipeline_counters", "sessions", "webhook_sources"}
+var tables = []string{
+	"links", "api_keys", "event_inbox", "link_hourly", "link_daily_dimension", "pipeline_counters", "sessions", "webhook_sources",
+	"webhook_receipts", "conversion_daily", "webhook_reception_counts",
+}
 
 // held returns how many rows a workspace has in each table.
 func (s *stage) held(t *testing.T, workspaceID string) []int64 {
@@ -101,6 +106,36 @@ func (s *stage) held(t *testing.T, workspaceID string) []int64 {
 		rows[i] = s.number(t, `SELECT count(*) FROM `+table+` WHERE workspace_id = $1::uuid`, workspaceID)
 	}
 	return rows
+}
+
+// conversion has a source report a conversion for a link, and counts a
+// reception to the source that was refused before its body was read: the
+// workspace of both is left with a receipt, a conversion and a count.
+func (s *stage) conversion(t *testing.T, sources *webhook.Sources, sourceID string, target link.Link) {
+	t.Helper()
+	source, secrets, err := sources.Signing(t.Context(), sourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	// What the body says is the business of the contract of the event: the
+	// reader of this test reports the same conversion whatever it is given.
+	receptions := webhook.NewReceptions(s.pool, func([]byte) (webhook.Conversion, error) {
+		return webhook.Conversion{LinkID: target.ID, Kind: "signup", OccurredAt: now, Count: 1}, nil
+	}, time.Now)
+	body := []byte("{}")
+	headers := http.Header{}
+	headers.Set(webhook.HeaderID, "msg_1")
+	headers.Set(webhook.HeaderTimestamp, strconv.FormatInt(now.Unix(), 10))
+	headers.Set(webhook.HeaderSignature, webhook.Sign(secrets[0], "msg_1", now, body))
+	if got, err := receptions.Receive(t.Context(), source, secrets, headers, body); err != nil || got.Outcome != webhook.Accepted || !got.Attributed {
+		t.Fatalf("the conversion reported for %s: %+v (%v), want it accepted and attributed", target.ID, got, err)
+	}
+	if err := receptions.CountUnread(t.Context(), []webhook.UnreadCount{
+		{Day: now.UTC().Truncate(24 * time.Hour), SourceID: sourceID, Reason: webhook.UnreadRateLimited, Receptions: 1},
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // traffic accepts three clicks on a link and has two of them counted: the
@@ -212,7 +247,8 @@ func TestTheSeedCreatesTheDemoWorkspacesWithTheirLinksAndAKeyEach(t *testing.T) 
 func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	s := newStage(t)
 	// A workspace that is not a demo, with everything a workspace can
-	// have: links, a key, events, aggregates, counts and a webhook source.
+	// have: links, a key, events, aggregates, counts and a webhook source
+	// with what it reported.
 	ordinary, err := link.CreateWorkspace(t.Context(), s.pool, link.WorkspaceDraft{Name: "Acme", MayChooseAliases: true, MaxLinks: 1000, MaxKeys: 10, MaxSources: 5})
 	if err != nil {
 		t.Fatal(err)
@@ -231,11 +267,12 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.traffic(t, kept)
+	s.conversion(t, sources, theirSource.ID, kept)
 
 	first := s.run(t, seedDay)
 	// What somebody did in a demo workspace after the seed: traffic on one
 	// of its links, a link of their own, another key, a session in its
-	// panel and a webhook source.
+	// panel and a webhook source that reported a conversion.
 	var seededLink link.Link
 	listed, _, err := s.links.List(t.Context(), first[0].ID, "", 50)
 	if err != nil || len(listed) == 0 {
@@ -258,14 +295,16 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.conversion(t, sources, mySource.ID, seededLink)
 	// 11 links, two keys, three events, an hour, three values of the
 	// breakdowns, two counts, accepted and processed, a session and a
-	// source.
-	if before, want := s.held(t, first[0].ID), []int64{11, 2, 3, 1, 3, 2, 1, 1}; !slices.Equal(before, want) {
+	// source with a receipt, a conversion and a count of what it refused
+	// unread.
+	if before, want := s.held(t, first[0].ID), []int64{11, 2, 3, 1, 3, 2, 1, 1, 1, 1, 1}; !slices.Equal(before, want) {
 		t.Fatalf("before the second seed the demo workspace holds %v in %v, want %v", before, tables, want)
 	}
 	theirs := s.held(t, ordinary.ID)
-	if want := []int64{1, 1, 3, 1, 3, 2, 0, 1}; !slices.Equal(theirs, want) {
+	if want := []int64{1, 1, 3, 1, 3, 2, 0, 1, 1, 1, 1}; !slices.Equal(theirs, want) {
 		t.Fatalf("the workspace that is not a demo holds %v in %v, want %v", theirs, tables, want)
 	}
 	versions := s.number(t, `SELECT count(*) FROM rule_versions`)
@@ -297,7 +336,7 @@ func TestTheSeedRecreatesTheDemoWorkspacesAndTouchesNoOther(t *testing.T) {
 	}
 	// The new ones hold their links and their key, and nothing of what
 	// happened in the old ones.
-	if rows, want := s.held(t, second[0].ID), []int64{10, 1, 0, 0, 0, 0, 0, 0}; !slices.Equal(rows, want) {
+	if rows, want := s.held(t, second[0].ID), []int64{10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0}; !slices.Equal(rows, want) {
 		t.Errorf("the new demo workspace holds %v in %v, want %v", rows, tables, want)
 	}
 	for _, workspace := range second {
