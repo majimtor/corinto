@@ -153,9 +153,10 @@ func TestTheKindsOfALinkStayWithinTheirBoundWhenTheyArriveAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Room for one kind, and three new ones at once: as many as a pool of
-	// connections has left on any machine, with the one that holds them.
-	const atOnce = 3
+	// Room for one kind, and two new ones at once. A pool has four
+	// connections on the smallest machine: the one that holds them, one
+	// for each message and the one this test asks with how many wait.
+	const atOnce = 2
 	var sending []<-chan taken
 	for n := range atOnce {
 		sending = append(sending, g.sendApart(t, fmt.Sprintf("msg_new_%d", n), reporting(t, g.link, "new_"+numbered(n), today, 10)))
