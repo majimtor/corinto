@@ -5,10 +5,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -203,8 +206,30 @@ func validate(route *routers.Route, next http.Handler) http.Handler {
 			writeRejected(w, rejections(err)...)
 			return
 		}
+		if !oneValue(r) {
+			writeRejected(w, rejection{In: inBody, Field: "", Code: ReasonInvalid})
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// oneValue reports whether the body of a request that passed the
+// validation is one JSON value and nothing after it, and leaves the body
+// to be read again from its start. The library reads the first value of a
+// body and stops there, and an operation that decodes its body does the
+// same: without this, what follows the value would be accepted and
+// ignored. Every body an operation takes is JSON. A request without a body
+// is for the contract to refuse or to let through, and it has already.
+func oneValue(r *http.Request) bool {
+	// The library has read the body and put it back: this reads what the
+	// operation would.
+	sent, err := io.ReadAll(r.Body)
+	if err != nil {
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(sent))
+	return len(sent) == 0 || json.Valid(sent)
 }
 
 // answerUnmatched answers a request that matches no operation: 405 with the
