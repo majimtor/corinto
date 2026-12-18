@@ -141,6 +141,8 @@ func TestUpdateLinkTellsEveryValueItRejects(t *testing.T) {
 			[]rejection{{inBody, "/destination", ReasonInvalid}, {inBody, "/tags", ReasonInvalid}, {inBody, "/title", ReasonTooShort}}},
 		{"a body that is not an object", `[]`, body("", ReasonInvalid)},
 		{"a body that is not JSON", `{"title":`, body("", ReasonInvalid)},
+		{"text after the body", `{"title":"Second"} and more`, body("", ReasonInvalid)},
+		{"a second body", `{"title":"Second"}{"title":"Third"}`, body("", ReasonInvalid)},
 		{"no body", ``, body("", ReasonRequired)},
 	}
 	for _, c := range cases {

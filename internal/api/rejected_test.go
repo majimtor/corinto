@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -248,6 +249,64 @@ func TestAFaultIsToldTheSameWayWhicheverValidatorReadsItsSchema(t *testing.T) {
 			if reached || answered.Code != http.StatusBadRequest || told.Code != CodeInvalidRequest || !slices.Equal(told.Errors, c.want) {
 				t.Errorf("%s, %s: %d %s %v, want %d %s %v", c.name, path,
 					answered.Code, told.Code, told.Errors, http.StatusBadRequest, CodeInvalidRequest, c.want)
+			}
+		}
+	}
+}
+
+// A body is one JSON value and nothing after it. The library that
+// validates reads the first value of a body and stops there, and so does
+// an operation that decodes what it was let through: what followed the
+// value would be accepted and ignored. Whichever validator reads the
+// schema, the operation gets the whole body it was sent, once.
+func TestABodyIsOneValueWithNothingAfterIt(t *testing.T) {
+	document := writtenThreeWays(t)
+	const value = `{"name":"ab","kind":"a"}`
+	whole := []rejection{{inBody, "", ReasonInvalid}}
+	cases := []struct {
+		name string
+		sent string
+		// want is nil when nothing is wrong with what is sent.
+		want []rejection
+	}{
+		{"the value", value, nil},
+		{"space around the value", " \t\r\n" + value + "\n \t\r", nil},
+
+		{"text after the value", value + ` trailing`, whole},
+		{"a second value", value + value, whole},
+		{"a second value on another line", value + "\n" + value, whole},
+		{"a value of another kind after it", value + ` null`, whole},
+		{"a bracket too many", value + `}`, whole},
+		{"a byte that is no space after it", value + "\x00", whole},
+		// What is wrong with the value is told as before, and first.
+		{"a value that is wrong, and text after it", `{"kind":"a"} trailing`, []rejection{{inBody, "/name", ReasonRequired}}},
+	}
+	for _, c := range cases {
+		for _, path := range []string{byTheFirst, byTheSecond, byTheSecondWithReferences} {
+			var read []byte
+			guarded := validate(routeOf(document, path), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				read, _ = io.ReadAll(r.Body)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			answered := httptest.NewRecorder()
+			guarded.ServeHTTP(answered, sending(t, path, c.sent))
+			if c.want == nil {
+				if answered.Code != http.StatusNoContent || string(read) != c.sent {
+					t.Errorf("%s, %s: %d %s, and the operation read %q; want it let through whole", c.name, path, answered.Code, answered.Body, read)
+				}
+				continue
+			}
+			var told problem
+			if err := json.Unmarshal(answered.Body.Bytes(), &told); err != nil {
+				t.Errorf("%s, %s: the answer is not an error of the contract: %d %s", c.name, path, answered.Code, answered.Body)
+				continue
+			}
+			if read != nil || answered.Code != http.StatusBadRequest || told.Code != CodeInvalidRequest || !slices.Equal(told.Errors, c.want) {
+				t.Errorf("%s, %s: %d %s %v, want %d %s %v", c.name, path,
+					answered.Code, told.Code, told.Errors, http.StatusBadRequest, CodeInvalidRequest, c.want)
+			}
+			if strings.Contains(answered.Body.String(), "trailing") {
+				t.Errorf("%s, %s: the answer repeats what was sent: %s", c.name, path, answered.Body)
 			}
 		}
 	}
