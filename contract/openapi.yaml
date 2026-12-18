@@ -754,8 +754,10 @@ paths:
       operationId: deleteWebhookSource
       summary: Delete a webhook source.
       description: >-
-        Erases the source and its secret, for good. The room it took in the
-        quota of the workspace is free again.
+        Erases the source and its secret, for good, and with them the
+        receipts of what it was sent and the counts of what it refused. The
+        conversions it reported stay counted for their links. The room it
+        took in the quota of the workspace is free again.
       security:
         - apiKey: [webhooks:write]
       responses:
@@ -823,6 +825,119 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/WebhookSource"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/webhook-sources/{id}/receipts:
+    parameters:
+      - $ref: "#/components/parameters/WebhookSourceId"
+    get:
+      operationId: listWebhookReceipts
+      summary: List the receipts of a webhook source.
+      description: >-
+        Returns the receipts of a source of the workspace of the key, the
+        latest first, a page at a time. A receipt is the record of one
+        message that reached the endpoint of the source and was read: one
+        that was accepted, one that was a duplicate, or one that was
+        refused for its headers, its signature, its timestamp or its
+        payload. No receipt has the body of a message, or a signature. A
+        message refused before its body is read leaves none:
+        `getWebhookSourceReceptions` counts those. A receipt written while
+        the pages are read is in none of them.
+      security:
+        - apiKey: [webhooks:read]
+      parameters:
+        - name: limit
+          in: query
+          description: The most receipts in the page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: >-
+            The `next_cursor` of the page before. Without it the listing
+            starts at the latest receipt.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: A page of receipts.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookReceiptPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/webhook-sources/{id}/receptions:
+    parameters:
+      - $ref: "#/components/parameters/WebhookSourceId"
+    get:
+      operationId: getWebhookSourceReceptions
+      summary: What became of the messages sent to a webhook source, day by day.
+      description: >-
+        Returns, for each of the last days of UTC, how many messages
+        reached the endpoint of a source of the workspace of the key and
+        what became of them, counted by the day they arrived. The ones
+        that were read are counted from their receipts: accepted,
+        duplicate, and refused by its reason. The ones refused before
+        their body was read left no receipt and are counted as they are
+        refused, in the memory of the server, and written within a second:
+        the last of them may not be in the answer yet. A message to a
+        source that does not exist is of no workspace, and is in no answer.
+      security:
+        - apiKey: [webhooks:read]
+      parameters:
+        - name: days
+          in: query
+          description: >-
+            How many days to return, today included. At most 30, which are
+            the days whose receipts are all kept.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 7
+      responses:
+        "200":
+          description: The receptions of each day.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookReceptionDays"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1794,6 +1909,172 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WebhookSource"
+    WebhookReceipt:
+      description: >-
+        The record of one message that reached the endpoint of a source and
+        was read: when it came, under which identifier, its size, what
+        became of it and why. It has neither the body of the message nor a
+        signature.
+      type: object
+      required: [id, received_at, message_id, body_bytes, outcome, reason, conversion]
+      properties:
+        id:
+          description: Identifier of the receipt. It never changes.
+          type: string
+        received_at:
+          description: When the message arrived, by the clock of the server.
+          type: string
+          format: date-time
+        message_id:
+          description: >-
+            The `webhook-id` of the message, as its sender wrote it. Null
+            for a message refused for its headers, which is not known to
+            have one.
+          type: [string, "null"]
+        body_bytes:
+          description: The size of the body of the message.
+          type: integer
+          minimum: 0
+        outcome:
+          description: >-
+            What became of the message: `accepted`, its conversion durable;
+            `duplicate`, under an identifier the source had already had
+            accepted, and counted for nothing; `refused`, counted for
+            nothing, its identifier left free.
+          type: string
+          enum: [accepted, duplicate, refused]
+        reason:
+          description: >-
+            Why a refused message was: the `code` it was answered with.
+            Null for any other.
+          type: [string, "null"]
+          enum:
+            - webhook_headers_invalid
+            - signature_invalid
+            - timestamp_out_of_tolerance
+            - payload_invalid
+            - null
+        conversion:
+          description: What an accepted message reported. Null for any other.
+          oneOf:
+            - $ref: "#/components/schemas/WebhookReceiptConversion"
+            - type: "null"
+    WebhookReceiptConversion:
+      description: What an accepted message reported, as its receipt keeps it.
+      type: object
+      required: [link_id, kind, day, count, attributed]
+      properties:
+        link_id:
+          description: >-
+            The link the message named, which may be one the workspace does
+            not have.
+          type: string
+        kind:
+          description: The kind of conversion, as the message said it.
+          type: string
+        day:
+          description: The day of UTC the conversions occurred on, as the message said.
+          type: string
+          format: date
+        count:
+          description: How many conversions the message stood for.
+          type: integer
+          minimum: 1
+        attributed:
+          description: >-
+            Whether the conversions were counted for the link. False when
+            the workspace did not have the link, or it was deleted: the
+            message was accepted, and counted for no link.
+          type: boolean
+    WebhookReceiptPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          description: The receipts of the page, the latest first.
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/WebhookReceipt"
+        next_cursor:
+          description: >-
+            What to send as `cursor` for the next page, or null when this is
+            the last one. It is opaque: a client sends it back as it came.
+          type: [string, "null"]
+    WebhookReceptionDays:
+      type: object
+      required: [days]
+      properties:
+        days:
+          description: >-
+            One entry for each day, the oldest first and today the last. A
+            day on which nothing arrived is there, with zeros.
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/WebhookReceptionDay"
+    WebhookReceptionDay:
+      description: What became of the messages that reached a source on one day.
+      type: object
+      required: [day, accepted, not_attributed, duplicate, refused, refused_unread]
+      properties:
+        day:
+          description: The day the messages arrived, in UTC.
+          type: string
+          format: date
+        accepted:
+          description: Messages that were accepted.
+          type: integer
+          minimum: 0
+        not_attributed:
+          description: >-
+            The accepted messages, among those of `accepted`, that named a
+            link the workspace did not have: they counted for no link.
+          type: integer
+          minimum: 0
+        duplicate:
+          description: >-
+            Messages under an identifier that the source had already had
+            accepted. They counted for nothing.
+          type: integer
+          minimum: 0
+        refused:
+          description: >-
+            Messages that were read and refused, by the `code` they were
+            answered with. Each left a receipt.
+          type: object
+          required: [webhook_headers_invalid, signature_invalid, timestamp_out_of_tolerance, payload_invalid]
+          properties:
+            webhook_headers_invalid:
+              type: integer
+              minimum: 0
+            signature_invalid:
+              type: integer
+              minimum: 0
+            timestamp_out_of_tolerance:
+              type: integer
+              minimum: 0
+            payload_invalid:
+              type: integer
+              minimum: 0
+        refused_unread:
+          description: >-
+            Messages refused before their body was read, which left no
+            receipt: sent while the source was disabled, with a body over
+            the limit, or over the limit of the source.
+          type: object
+          required: [source_disabled, body_too_large, rate_limited]
+          properties:
+            source_disabled:
+              type: integer
+              minimum: 0
+            body_too_large:
+              type: integer
+              minimum: 0
+            rate_limited:
+              type: integer
+              minimum: 0
     Scope:
       description: One thing a key may do in its workspace.
       type: string

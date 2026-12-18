@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -263,6 +264,87 @@ func TestTheBoundsOfTheContractAreTheBoundsOfTheKindsOfALink(t *testing.T) {
 	// schema of a kind does not match it.
 	if pattern := event.Properties["data"].Value.Properties["kind"].Value.Pattern; regexp.MustCompile(pattern).MatchString(webhook.OtherKinds) {
 		t.Errorf("the kind of an event, %s, takes %s", pattern, webhook.OtherKinds)
+	}
+}
+
+// The contract states how much of what a source was sent an answer
+// carries, and what a receipt and a day say became of a message; the reads
+// keep the same bounds and the store the same names. PLAN.md section 7 has
+// the days.
+func TestTheBoundsOfTheContractAreTheBoundsOfTheReceiptsOfASource(t *testing.T) {
+	document := loadContract(t)
+	schemas := document.Components.Schemas
+	bound := func(path, name string) *openapi3.Schema {
+		t.Helper()
+		operation := document.Paths.Find(path).Get
+		if asked, err := requirementOf(operation); err != nil || asked.scope != auth.ScopeWebhooksRead {
+			t.Errorf("%s asks for %q (%v), want %s", operation.OperationID, asked.scope, err, auth.ScopeWebhooksRead)
+		}
+		for _, parameter := range operation.Parameters {
+			if parameter.Value != nil && parameter.Value.Name == name {
+				return parameter.Value.Schema.Value
+			}
+		}
+		t.Fatalf("%s has no %s", operation.OperationID, name)
+		return nil
+	}
+	limit := bound("/v1/webhook-sources/{id}/receipts", "limit")
+	items := schemas["WebhookReceiptPage"].Value.Properties["items"].Value.MaxItems
+	if limit.Min == nil || *limit.Min != 1 || limit.Max == nil || *limit.Max != webhook.MaxReceiptsPage ||
+		items == nil || *items != webhook.MaxReceiptsPage {
+		t.Errorf("a page has from %v to %v receipts in the contract, and up to %v items; the reads take up to %d",
+			limit.Min, limit.Max, items, webhook.MaxReceiptsPage)
+	}
+	days := bound("/v1/webhook-sources/{id}/receptions", "days")
+	entries := schemas["WebhookReceptionDays"].Value.Properties["days"].Value.MaxItems
+	if days.Min == nil || *days.Min != 1 || days.Max == nil || *days.Max != webhook.MaxReceptionDays ||
+		fmt.Sprint(days.Default) != fmt.Sprint(webhook.DefaultReceptionDays) || entries == nil || *entries != webhook.MaxReceptionDays {
+		t.Errorf("the receptions are of %v to %v days in the contract, %v unless asked, and up to %v entries; the reads take up to %d, and %d",
+			days.Min, days.Max, days.Default, entries, webhook.MaxReceptionDays, webhook.DefaultReceptionDays)
+	}
+	plan, err := os.ReadFile("../../PLAN.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := fmt.Sprintf("%d unless asked and %d at the most, which are the days whose receipts are all kept",
+		webhook.DefaultReceptionDays, webhook.MaxReceptionDays); !strings.Contains(strings.Join(strings.Fields(string(plan)), " "), said) {
+		t.Errorf("PLAN.md does not say %q", said)
+	}
+
+	// What became of a message, and why, by the names the store gives.
+	receipt := schemas["WebhookReceipt"].Value
+	outcomes := []any{string(webhook.Accepted), string(webhook.Duplicate), string(webhook.Refused)}
+	if got := receipt.Properties["outcome"].Value.Enum; !slices.Equal(got, outcomes) {
+		t.Errorf("a receipt is %v in the contract and %v in the store", got, outcomes)
+	}
+	reasons := []string{
+		string(webhook.ReasonHeaders), string(webhook.ReasonSignature), string(webhook.ReasonTimestamp), string(webhook.ReasonPayload),
+	}
+	var refused []any
+	for _, reason := range reasons {
+		refused = append(refused, reason)
+	}
+	if got := receipt.Properties["reason"].Value.Enum; !slices.Equal(got, append(refused, nil)) {
+		t.Errorf("a receipt is refused for %v in the contract and for %v, or for nothing, in the store", got, reasons)
+	}
+	day := schemas["WebhookReceptionDay"].Value
+	members := func(property string) []string {
+		of := day.Properties[property].Value
+		names := slices.Sorted(maps.Keys(of.Properties))
+		if required := slices.Sorted(slices.Values(of.Required)); !slices.Equal(required, names) {
+			t.Errorf("a day does not always have every member of %s: %v of %v", property, required, names)
+		}
+		return names
+	}
+	slices.Sort(reasons)
+	if got := members("refused"); !slices.Equal(got, reasons) {
+		t.Errorf("a day counts the refused by %v in the contract and by %v in the store", got, reasons)
+	}
+	// The receptions to a source that does not exist are of no source, and
+	// of no day of one.
+	unread := []string{string(webhook.UnreadBodyTooLarge), string(webhook.UnreadRateLimited), string(webhook.UnreadSourceDisabled)}
+	if got := members("refused_unread"); !slices.Equal(got, unread) {
+		t.Errorf("a day counts the refused unread by %v in the contract and by %v in the store", got, unread)
 	}
 }
 
