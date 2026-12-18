@@ -4,6 +4,7 @@ package rollup
 
 import (
 	"context"
+	"crypto/rand"
 	"io"
 	"log/slog"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/majimtor/corinto/internal/ingest"
+	"github.com/majimtor/corinto/internal/link"
 	"github.com/majimtor/corinto/internal/postgres"
 )
 
@@ -337,14 +339,231 @@ func TestARunDeletesInBatchesAndSaysHowFarItGot(t *testing.T) {
 func TestARunCannotEndBeforeItBeganNorDeleteLessThanNothing(t *testing.T) {
 	s := newStage(t)
 	for name, refused := range map[string]struct{ statement, constraint string }{
-		"an end before the beginning": {`INSERT INTO retention_runs (finished_at) VALUES (now() - interval '1 second')`, "retention_runs_check"},
-		"events deleted below zero":   {`INSERT INTO retention_runs (inbox_events) VALUES (-1)`, "retention_runs_inbox_events_check"},
-		"counters deleted below zero": {`INSERT INTO retention_runs (counters) VALUES (-1)`, "retention_runs_counters_check"},
-		"sessions deleted below zero": {`INSERT INTO retention_runs (sessions) VALUES (-1)`, "retention_runs_sessions_check"},
+		"an end before the beginning":             {`INSERT INTO retention_runs (finished_at) VALUES (now() - interval '1 second')`, "retention_runs_check"},
+		"events deleted below zero":               {`INSERT INTO retention_runs (inbox_events) VALUES (-1)`, "retention_runs_inbox_events_check"},
+		"counters deleted below zero":             {`INSERT INTO retention_runs (counters) VALUES (-1)`, "retention_runs_counters_check"},
+		"sessions deleted below zero":             {`INSERT INTO retention_runs (sessions) VALUES (-1)`, "retention_runs_sessions_check"},
+		"receipts deleted below zero":             {`INSERT INTO retention_runs (receipts) VALUES (-1)`, "retention_runs_receipts_check"},
+		"conversions deleted below zero":          {`INSERT INTO retention_runs (conversion_rows) VALUES (-1)`, "retention_runs_conversion_rows_check"},
+		"counts of receptions deleted below zero": {`INSERT INTO retention_runs (reception_counts) VALUES (-1)`, "retention_runs_reception_counts_check"},
+		"figures erased below zero":               {`INSERT INTO retention_runs (erased_rows) VALUES (-1)`, "retention_runs_erased_rows_check"},
 	} {
 		_, err := s.pool.Exec(t.Context(), refused.statement)
 		if refusal, ok := postgres.Refused(err); !ok || refusal.Code != "23514" || refusal.Constraint != refused.constraint {
 			t.Errorf("%s: the statement ended with %v, want it refused by %s", name, err, refused.constraint)
 		}
+	}
+}
+
+// source creates a webhook source of a workspace, straight in the
+// database: a run reads no secret, and this one opens under no key.
+func (s *stage) source(t *testing.T, workspaceID string) string {
+	t.Helper()
+	var id string
+	sealed := append([]byte{1}, make([]byte, 60)...)
+	if err := s.pool.QueryRow(t.Context(),
+		`INSERT INTO webhook_sources (workspace_id, name, sealed_secret) VALUES ($1::uuid, 'Checkout', $2) RETURNING id::text`,
+		workspaceID, sealed).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// receipt writes the receipt of a message that arrived at a moment, given
+// as SQL: an accepted one when it names a link, and one refused for its
+// signature when it names none.
+func (s *stage) receipt(t *testing.T, sourceID, workspaceID, message, moment, linkID string) {
+	t.Helper()
+	if linkID == "" {
+		s.exec(t, `INSERT INTO webhook_receipts (source_id, workspace_id, received_at, message_id, body_bytes, outcome, reason)
+		           VALUES ($1::uuid, $2::uuid, `+moment+`, $3, 10, 'refused', 'signature_invalid')`, sourceID, workspaceID, message)
+		return
+	}
+	s.exec(t, `INSERT INTO webhook_receipts (source_id, workspace_id, received_at, message_id, body_bytes, outcome,
+	                                        link_id, kind, day, conversions, attributed)
+	           VALUES ($1::uuid, $2::uuid, `+moment+`, $3, 10, 'accepted', $4::uuid, 'signup', ((`+moment+`) AT TIME ZONE 'UTC')::date, 1, true)`,
+		sourceID, workspaceID, message, linkID)
+}
+
+// PLAN.md section 5: a receipt is due 30 days after its message arrived,
+// and the conversions and the counts of the receptions are kept as long as
+// the aggregates. The run deletes what is due of each and nothing else,
+// says how much, and an identifier whose receipt is gone is free again.
+func TestTheRetentionRunDeletesWhatIsDueOfTheReceptions(t *testing.T) {
+	s := newStage(t)
+	retention, log := s.retention(t)
+	source := s.source(t, s.acme)
+
+	// The receipts: an accepted one and a refused one a minute past their
+	// time, and one of each a minute short of it.
+	s.receipt(t, source, s.acme, "msg_due", rawDue+` - interval '1 minute'`, s.spring)
+	s.receipt(t, source, s.acme, "msg_refused", rawDue+` - interval '1 minute'`, "")
+	s.receipt(t, source, s.acme, "msg_kept", rawDue+` + interval '1 minute'`, s.spring)
+	s.receipt(t, source, s.acme, "msg_refused", rawDue+` + interval '1 minute'`, "")
+	// The conversions and the counts of what was refused unread: the day
+	// before the day that is due, that day itself, and today. The counts
+	// are of a source, and of none.
+	for _, day := range []string{dayDue + ` - interval '1 day'`, dayDue, `now()`} {
+		date := `((` + day + `) AT TIME ZONE 'UTC')::date`
+		s.exec(t, `INSERT INTO conversion_daily (link_id, workspace_id, day, kind, conversions)
+		           VALUES ($1::uuid, $2::uuid, `+date+`, 'signup', 3)`, s.spring, s.acme)
+		s.exec(t, `INSERT INTO webhook_reception_counts (day, source_id, workspace_id, reason, receptions)
+		           VALUES (`+date+`, $1::uuid, $2::uuid, 'rate_limited', 7), (`+date+`, NULL, NULL, 'source_not_found', 9)`, source, s.acme)
+	}
+
+	if !sweepOnce(t, retention) {
+		t.Fatal("the run of today was not done")
+	}
+	for what, want := range map[string]struct {
+		query string
+		left  int64
+	}{
+		"the receipts past their time":                {`SELECT count(*) FROM webhook_receipts WHERE received_at < ` + rawDue, 0},
+		"the receipts short of their time":            {`SELECT count(*) FROM webhook_receipts WHERE message_id IN ('msg_kept', 'msg_refused')`, 2},
+		"the conversions of the day before":           {`SELECT count(*) FROM conversion_daily WHERE day < (` + dayDue + ` AT TIME ZONE 'UTC')::date`, 0},
+		"the conversions from the day that is due on": {`SELECT count(*) FROM conversion_daily`, 2},
+		"the counts of the day before":                {`SELECT count(*) FROM webhook_reception_counts WHERE day < (` + dayDue + ` AT TIME ZONE 'UTC')::date`, 0},
+		"the counts from the day that is due on":      {`SELECT count(*) FROM webhook_reception_counts`, 4},
+		"the run of today, with what it deleted": {`SELECT count(*) FROM retention_runs WHERE finished_at IS NOT NULL
+		     AND (receipts, conversion_rows, reception_counts, erased_rows) = (2, 1, 2, 0)
+		     AND (inbox_events, dead_letters, hourly_rows, daily_rows, sessions, counters) = (0, 0, 0, 0, 0, 0)`, 1},
+	} {
+		if left := s.number(t, want.query); left != want.left {
+			t.Errorf("%s: %d rows, want %d", what, left, want.left)
+		}
+	}
+	finished := log.lines(t, "the retention run finished")
+	if len(finished) != 1 || finished[0]["receipts"] != float64(2) || finished[0]["conversion_rows"] != float64(1) ||
+		finished[0]["reception_counts"] != float64(2) || finished[0]["erased_rows"] != float64(0) {
+		t.Errorf("the log says %v, want one run with what it deleted of the receptions", finished)
+	}
+
+	// The identifier whose receipt is gone is free again, and the one whose
+	// receipt is kept is not: the source is told that its message is a
+	// duplicate for as long as its receipt is there, and no longer.
+	s.receipt(t, source, s.acme, "msg_due", `now()`, s.spring)
+	_, err := s.pool.Exec(t.Context(),
+		`INSERT INTO webhook_receipts (source_id, workspace_id, received_at, message_id, body_bytes, outcome,
+		                               link_id, kind, day, conversions, attributed)
+		 VALUES ($1::uuid, $2::uuid, now(), 'msg_kept', 10, 'accepted', $3::uuid, 'signup', now()::date, 1, true)`, source, s.acme, s.spring)
+	if refusal, ok := postgres.Refused(err); !ok || refusal.Constraint != "webhook_receipts_accepted_key" {
+		t.Errorf("a second accepted receipt under an identifier that is remembered ended with %v, want it refused", err)
+	}
+
+	// The two indexes a run and the counts of a day read by are there.
+	if indexes := s.number(t, `SELECT count(*) FROM pg_indexes WHERE tablename = 'webhook_receipts'
+	     AND indexdef ~ '\(received_at\)$|\(source_id, received_at\)$'`); indexes != 2 {
+		t.Errorf("the receipts have %d indexes by the moment they arrived, want the one of the run and the one of a source", indexes)
+	}
+}
+
+// PLAN.md section 2: deleting a link erases its figures. The run that
+// follows does it: the hours, the breakdowns and the conversions of a link
+// that was deleted go, whatever their day, in as many batches as it takes.
+// The figures of every other link stay, and so do the receipts and the
+// events of the deleted one, which have their own time. What is counted for
+// the link after it was deleted, by an event that was on its way, goes with
+// the next run.
+func TestTheRetentionRunErasesTheFiguresOfDeletedLinks(t *testing.T) {
+	s := newStage(t)
+	retention, log := s.retention(t)
+	retention.batch = 2
+	source := s.source(t, s.acme)
+	figures := func(linkID, workspaceID string, hours int) {
+		t.Helper()
+		for hour := range hours {
+			s.exec(t, `INSERT INTO link_hourly (link_id, workspace_id, hour, outcome, class, events)
+			           VALUES ($1::uuid, $2::uuid, date_trunc('hour', now()) - make_interval(hours => $3), 'redirected', 'presumed_human', 1)`,
+				linkID, workspaceID, hour)
+		}
+		for _, value := range []string{"mobile", "desktop"} {
+			s.exec(t, `INSERT INTO link_daily_dimension (link_id, workspace_id, day, dimension, value, events)
+			           VALUES ($1::uuid, $2::uuid, (now() AT TIME ZONE 'UTC')::date, 'device', $3, 1)`, linkID, workspaceID, value)
+		}
+		for _, kind := range []string{"signup", "purchase"} {
+			s.exec(t, `INSERT INTO conversion_daily (link_id, workspace_id, day, kind, conversions)
+			           VALUES ($1::uuid, $2::uuid, (now() AT TIME ZONE 'UTC')::date, $3, 4)`, linkID, workspaceID, kind)
+		}
+	}
+	figures(s.spring, s.acme, 2)
+	figures(s.summer, s.acme, 3)
+	figures(s.autumn, s.globex, 1)
+	// What is of the link and is not a figure: the receipt of a message
+	// that named it, and an event of it that was processed.
+	s.receipt(t, source, s.acme, "msg_summer", `now()`, s.summer)
+	visit := click(s.summer, s.acme, time.Now().UTC().Truncate(time.Second))
+	s.accept(t, visit)
+	s.processedAt(t, visit, `now() - interval '1 minute'`)
+
+	rows := func(linkID string) [3]int64 {
+		t.Helper()
+		var counted [3]int64
+		for i, table := range []string{"link_hourly", "link_daily_dimension", "conversion_daily"} {
+			counted[i] = s.number(t, `SELECT count(*) FROM `+table+` WHERE link_id = $1::uuid`, linkID)
+		}
+		return counted
+	}
+	erased := func(run string) int64 {
+		t.Helper()
+		return s.number(t, `SELECT erased_rows FROM retention_runs WHERE finished_at IS NOT NULL AND started_at `+run+`
+		                     AND (hourly_rows, daily_rows, conversion_rows, receipts, inbox_events) = (0, 0, 0, 0, 0)`)
+	}
+
+	// Nothing is deleted yet, and nothing is erased.
+	if !sweepOnce(t, retention) {
+		t.Fatal("the run was not done")
+	}
+	if got := rows(s.summer); got != [3]int64{3, 2, 2} || erased(`> now() - interval '1 minute'`) != 0 {
+		t.Fatalf("with no link deleted the run left %v of the link, want everything", got)
+	}
+
+	// The link is deleted, and another is disabled, which erases nothing.
+	// The figures of the deleted one are still there, and the next run, a
+	// day later, erases them.
+	links := link.NewStore(s.pool, "go.example.dev", rand.Reader)
+	if err := links.Delete(t.Context(), s.acme, s.summer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := links.Disable(t.Context(), s.acme, s.spring); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(s.summer); got != [3]int64{3, 2, 2} {
+		t.Errorf("deleting the link left %v of its figures, want them all until the run", got)
+	}
+	aDayOn := func() {
+		t.Helper()
+		s.exec(t, `UPDATE retention_runs SET started_at = started_at - interval '1 day', finished_at = finished_at - interval '1 day'`)
+	}
+	aDayOn()
+	if !sweepOnce(t, retention) {
+		t.Fatal("the run of the next day was not done")
+	}
+	if got := rows(s.summer); got != [3]int64{} {
+		t.Errorf("after the run the deleted link has %v rows of figures, want none", got)
+	}
+	if got := erased(`> now() - interval '1 minute'`); got != 7 {
+		t.Errorf("the run says it erased %d rows, want the 7 of the link", got)
+	}
+	if spring, autumn := rows(s.spring), rows(s.autumn); spring != [3]int64{2, 2, 2} || autumn != [3]int64{1, 2, 2} {
+		t.Errorf("the run left %v of a disabled link of the workspace and %v of a link of another, want all of both", spring, autumn)
+	}
+	if receipts, events := s.number(t, `SELECT count(*) FROM webhook_receipts WHERE link_id = $1::uuid`, s.summer),
+		s.number(t, `SELECT count(*) FROM event_inbox WHERE link_id = $1::uuid`, s.summer); receipts != 1 || events != 1 {
+		t.Errorf("the run left %d receipts and %d events of the deleted link, want the one of each: they have their own time", receipts, events)
+	}
+	if finished := log.lines(t, "the retention run finished"); len(finished) != 2 || finished[1]["erased_rows"] != float64(7) {
+		t.Errorf("the log says %v, want the second run with the 7 rows it erased", finished)
+	}
+
+	// An event of the link that was on its way is counted after all, and
+	// the run of the day after erases what it added.
+	s.exec(t, `INSERT INTO link_hourly (link_id, workspace_id, hour, outcome, class, events)
+	           VALUES ($1::uuid, $2::uuid, date_trunc('hour', now()), 'redirected', 'crawler', 1)`, s.summer, s.acme)
+	aDayOn()
+	if !sweepOnce(t, retention) {
+		t.Fatal("the run of the day after was not done")
+	}
+	if got := rows(s.summer); got != [3]int64{} || erased(`> now() - interval '1 minute'`) != 1 {
+		t.Errorf("after the third run the deleted link has %v rows of figures, want none and one erased", got)
 	}
 }

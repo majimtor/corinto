@@ -10,6 +10,9 @@ entries of the last release are still under `Unreleased`.
 
 ## Unreleased
 
+- `deleteLink` says what becomes of the figures of a link: nobody reads
+  them once it is deleted, and they are erased within a day. No operation
+  changes what it takes or answers.
 - `listWebhookReceipts` (`GET /v1/webhook-sources/{id}/receipts`): the
   receipts of a source, the latest first, a page at a time. A receipt has
   when a message came, its `webhook-id`, its size, what became of it and

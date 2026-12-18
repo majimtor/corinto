@@ -298,12 +298,12 @@ Test: `TestAConversionForALinkTheWorkspaceLacksIsNotAttributed` in
 
 ### Reconciliation of conversions
 
-The conversions of a link on a day, for each kind, are the sum of the
-counts of the receipts attributed to it for that day and kind, for as long
-as those receipts are kept, which is as long as their identifiers are
-remembered. The day is the one the conversion occurred on, in UTC, as its
-source says. The receipts of a source divide into accepted, duplicate and
-refused, and the accepted into attributed and not attributed.
+The conversions of a link that is not deleted, on a day and for each kind,
+are the sum of the counts of the receipts attributed to it for that day and
+kind, for as long as those receipts are kept, which is as long as their
+identifiers are remembered. The day is the one the conversion occurred on,
+in UTC, as its source says. The receipts of a source divide into accepted,
+duplicate and refused, and the accepted into attributed and not attributed.
 
 A link keeps 20 kinds for a day (PLAN.md section 5). The conversions of a
 kind that comes after them are counted under `(other)`, and their receipts
@@ -361,5 +361,11 @@ Tests: `TestTheConversionsAddUpToTheirReceipts` and
   conversions are counted when they are accepted, and its clicks when
   `worker` processes their events (statement 7). A ratio of the two holds
   every conversion accepted so far over the clicks processed so far.
-- **Deleting a link deletes its conversions.** A conversion reported for
-  it afterwards is not attributed (statement C5).
+- **Deleting a link deletes its conversions, within a day.** The daily job
+  that deletes what has been kept for its time erases the figures of the
+  links that were deleted, their conversions among them (PLAN.md section
+  5). Until it runs they are kept, and nothing reads them: the API answers
+  `404` for a deleted link. A conversion reported for the link afterwards
+  is not attributed (statement C5). The receipts of the messages that
+  reported them are kept for their own time, which is why the
+  reconciliation is of the links that are not deleted.
