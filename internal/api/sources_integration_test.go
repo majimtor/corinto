@@ -81,7 +81,7 @@ func TestCreateWebhookSourceReturnsItsSecretOnceAndNowhereElse(t *testing.T) {
 	if created.CreatedAt.Location() != time.UTC || created.UpdatedAt.Location() != time.UTC {
 		t.Errorf("the times are not in UTC: %s", body)
 	}
-	if want := []string{"created_at", "id", "name", "secret", "state", "updated_at"}; !slices.Equal(fields(t, body), want) {
+	if want := []string{"created_at", "id", "name", "reception_path", "secret", "state", "updated_at"}; !slices.Equal(fields(t, body), want) {
 		t.Errorf("the creation answers with the fields %v, want %v", fields(t, body), want)
 	}
 	path := sourcesPath + "/" + created.ID
@@ -106,7 +106,7 @@ func TestCreateWebhookSourceReturnsItsSecretOnceAndNowhereElse(t *testing.T) {
 	if other.Secret == created.Secret {
 		t.Error("two sources were given the same secret")
 	}
-	shown := []string{"created_at", "id", "name", "state", "updated_at"}
+	shown := []string{"created_at", "id", "name", "reception_path", "state", "updated_at"}
 	var answered [][]byte
 	for _, call := range []struct{ method, path string }{
 		{http.MethodGet, path},

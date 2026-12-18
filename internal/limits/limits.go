@@ -70,6 +70,27 @@ const (
 	APIFailedAuthenticationsPerMinute = 10
 )
 
+// What the endpoint of a webhook source allows. No key opens it: a message
+// is authenticated by its signature, which is checked after these.
+const (
+	// WebhookMaxBodyBytes is the largest body of a message: 64 kB, four
+	// times what a request to the API may carry. An event is a few hundred
+	// bytes; the room is what the libraries that send them allow for.
+	WebhookMaxBodyBytes = 64_000
+	// WebhookReceptionsPerMinute is how many requests the endpoint of one
+	// source takes in a minute, signed or not: ten a second, sustained. It
+	// bounds what someone without the secret can make the server verify
+	// and write down.
+	WebhookReceptionsPerMinute = 600
+	// WebhookReceptionsToNoSourcePerMinute is how many requests one client
+	// address makes to sources that do not exist before the address is
+	// refused at the endpoint of every source. As with the keys, it keeps
+	// a stranger from making the database answer for every guess. It is
+	// counted apart from the requests without a valid key: a sender of
+	// messages that fails does not close the API to its address.
+	WebhookReceptionsToNoSourcePerMinute = 10
+)
+
 // What the panel allows one client address.
 const (
 	// DemoEntriesPerMinute is how many sessions one client address opens

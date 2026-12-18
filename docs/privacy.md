@@ -2,9 +2,13 @@
 
 What Corinto does with a request to a short link: what it reads, what it
 keeps, where and for how long. It is written for whoever deploys the
-software. It describes what is built so far, which has no webhooks; a
-slice that keeps something new adds it here. PLAN.md section
-17 holds the summary, and ADR 0008 and ADR 0010 the reasons.
+software. It describes what is built so far of that path; a slice that
+keeps something new adds it here. What the reception of a conversion
+keeps is not here yet: the section "Conversions" of
+`docs/delivery-semantics.md` says what a receipt holds, and this document
+takes it in before the slice that builds it closes (PLAN.md section 18).
+PLAN.md section 17 holds the summary, and ADR 0008 and ADR 0010 the
+reasons.
 
 This is a technical reading of the code and of the sources those records
 cite. It is not legal advice.

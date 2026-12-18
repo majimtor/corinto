@@ -23,9 +23,9 @@ if ! last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null); then
 	exit 0
 fi
 
-released=$(mktemp)
+extracted=$(mktemp -d)
 held=$(mktemp)
-trap 'rm -f "$released" "$held"' EXIT
+trap 'rm -rf "$extracted" "$held"' EXIT
 
 # The entries a release was made with leave `Unreleased` for a heading with
 # its version, `## X.Y.Z (date)`, in the first change after it
@@ -48,17 +48,30 @@ if [ "$(git rev-parse "$last^{commit}")" != "$(git rev-parse HEAD)" ]; then
 	fi
 fi
 
-git show "$last:contract/openapi.yaml" > "$released"
+# The released contract is taken whole, as a directory: the document refers
+# to the schemas of the webhook events, which are files next to it, and
+# alone it would not load. The archive is written and then opened, in two
+# steps, so that either one failing stops the comparison.
+git archive --format=tar --output="$extracted/contract.tar" "$last" contract
+tar -x -f "$extracted/contract.tar" -C "$extracted"
+released="$extracted/contract/openapi.yaml"
+
+# One check of the tool is lowered, in contract/breaking.levels: a value
+# added to an enumeration of a response. The contract tells its clients to
+# tolerate the values they do not know, and PLAN.md section 7 makes a new
+# one an additive change; the tool takes every enumeration for closed. The
+# file takes a check and a level on each line, and nothing else.
+levels=contract/breaking.levels
 
 # The tool runs through `go run`, which answers 1 whatever the tool
 # answered: a comparison that failed cannot be told from a breaking change
 # by the answer. So it is asked twice. Without a level to fail on, it fails
 # only when it cannot compare, which the changelog cannot excuse.
-if ! $OASDIFF breaking "$released" contract/openapi.yaml; then
+if ! $OASDIFF breaking "$released" contract/openapi.yaml --severity-levels "$levels"; then
 	echo "the contract could not be compared with the one of $last" >&2
 	exit 1
 fi
-if $OASDIFF breaking "$released" contract/openapi.yaml --fail-on ERR >/dev/null 2>&1; then
+if $OASDIFF breaking "$released" contract/openapi.yaml --severity-levels "$levels" --fail-on ERR >/dev/null 2>&1; then
 	echo "the contract breaks nothing of $last"
 	exit 0
 fi

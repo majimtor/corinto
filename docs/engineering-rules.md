@@ -67,8 +67,11 @@ code with the reason, and the rule is revisited.
 - A change to a contract and the code that implements it travel in the same
   pull request, with an entry in `contract/CHANGELOG.md`. After a release,
   the entries under `Unreleased` move under a heading with its version.
-- Breaking changes are what `oasdiff breaking` reports. What they require
-  is the versioning of PLAN.md section 7.
+- Breaking changes are what `oasdiff breaking` reports, with one of its
+  checks lowered in `contract/breaking.levels`: a value added to an
+  enumeration of a response, which PLAN.md section 7 makes an additive
+  change that clients tolerate. What a breaking change requires is the
+  versioning of that section.
 - No endpoint returns a bare string or an ad hoc object on failure: errors
   have the one shape of the contract.
 - No endpoint returns an unbounded collection.

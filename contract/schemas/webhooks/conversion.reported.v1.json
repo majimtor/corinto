@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "conversion.reported.v1",
+  "description": "What a webhook source reports: that a number of conversions of one kind followed a link. It is the body of a message of Standard Webhooks. Neither the message nor its data admits another member, so there is none where personal data could travel.",
+  "type": "object",
+  "required": ["type", "timestamp", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "description": "The type of the event, with its version.",
+      "const": "conversion.reported.v1"
+    },
+    "timestamp": {
+      "description": "When the source produced the event. It is compared with no clock: the timestamp that is checked is the one in the headers of the message, which the signature covers.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "description": "What happened.",
+      "type": "object",
+      "required": ["link_id", "kind", "occurred_at", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "link_id": {
+          "description": "The `id` of the link the conversions followed, as the API writes it. One that the workspace of the source does not have, or a deleted one, is accepted and counts for no link.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "kind": {
+          "description": "The kind of conversion, in the words of the source: `signup`, `purchase`.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "occurred_at": {
+          "description": "When the conversions happened, as the source says. They are counted on the day of this moment in UTC. It is no more than five minutes ahead of the clock of the server and no more than 30 days behind it.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "count": {
+          "description": "How many conversions the message stands for.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    }
+  }
+}
