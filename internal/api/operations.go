@@ -16,7 +16,7 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 		links: settings.Links, inbox: settings.Inbox, aggregates: settings.Aggregates, conversions: settings.Conversions,
 	}
 	ingestion := ingestion{inbox: settings.Inbox, aggregates: settings.Aggregates}
-	sources := sources{store: settings.Sources}
+	sources := sources{store: settings.Sources, received: settings.Receipts}
 	reception := &reception{
 		sources: settings.Sources, receptions: settings.Receptions, unread: settings.Unread,
 		trusted: settings.TrustedProxies, now: now,
@@ -45,6 +45,9 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 		"disableWebhookSource": http.HandlerFunc(sources.disable),
 		"enableWebhookSource":  http.HandlerFunc(sources.enable),
 		"deleteWebhookSource":  http.HandlerFunc(sources.delete),
+
+		"listWebhookReceipts":        http.HandlerFunc(sources.receipts),
+		"getWebhookSourceReceptions": http.HandlerFunc(sources.receptions),
 
 		receiving:                     reception,
 		"getConversionReportedSchema": servesSchema(contract.ConversionReported),

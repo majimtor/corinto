@@ -10,6 +10,18 @@ entries of the last release are still under `Unreleased`.
 
 ## Unreleased
 
+- `listWebhookReceipts` (`GET /v1/webhook-sources/{id}/receipts`): the
+  receipts of a source, the latest first, a page at a time. A receipt has
+  when a message came, its `webhook-id`, its size, what became of it and
+  why, and what an accepted one reported. It asks for `webhooks:read`.
+- `getWebhookSourceReceptions`
+  (`GET /v1/webhook-sources/{id}/receptions`): what became of the
+  messages sent to a source on each of its last days, 7 unless asked and
+  30 at the most, the ones refused before their body was read among them.
+  It asks for `webhooks:read`.
+- `deleteWebhookSource` says what it has done since the receipts exist:
+  the receipts and the counts of a source go with it, and the conversions
+  it reported stay.
 - `getLinkMetricsConversions` (`GET /v1/links/{id}/metrics/conversions`):
   the conversions reported for a link over a period of whole days, in all
   and by kind, with `limit` kinds named and the rest added up in `other`.

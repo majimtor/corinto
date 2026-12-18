@@ -332,6 +332,12 @@ Three contracts, each with one source (ADR 0011).
   workspace (section 4) for its last days of UTC, 7 unless asked and 31 at
   the most, with the instant up to which data is processed and when the
   retention job last finished.
+- **The receptions of a source** are read two ways. Its receipts are
+  listed the latest first, a page at a time. And what became of the
+  messages sent to it is counted for its last days of UTC, 7 unless asked
+  and 30 at the most, which are the days whose receipts are all kept: the
+  ones refused before their body was read are among them, and the ones
+  sent to a source that does not exist are of no workspace.
 - **Contract tests.** Integration tests validate every response against
   the document and fail on an undocumented status code; `oasdiff breaking`
   fails on a breaking change against the last released contract that the

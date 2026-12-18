@@ -127,7 +127,8 @@ func (s *stage) serving(t *testing.T, sources *webhook.Sources, conversion webho
 	settings := Settings{
 		Logger: logger, Keys: s.keys, Links: s.store,
 		Inbox: ingest.NewStore(s.pool, slog.New(slog.NewJSONHandler(io.Discard, nil))), Aggregates: rollup.NewReader(s.pool),
-		Sources: sources, Conversions: webhook.NewConversions(s.pool), Receptions: receptions, Unread: s.unread,
+		Sources: sources, Conversions: webhook.NewConversions(s.pool), Receipts: webhook.NewReceipts(s.pool, now),
+		Receptions: receptions, Unread: s.unread,
 		TrustedProxies: s.trusted,
 	}
 	if s.moved == nil {

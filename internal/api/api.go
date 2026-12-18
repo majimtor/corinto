@@ -59,6 +59,9 @@ type Settings struct {
 	// Conversions holds what the sources reported for the links, which the
 	// metrics of a link read.
 	Conversions *webhook.Conversions
+	// Receipts reads what the sources were sent: the receipts, and the
+	// counts of each day.
+	Receipts *webhook.Receipts
 	// Receptions takes the messages that reach the sources. It is built
 	// with the reader of this package, ConversionReader, which knows what
 	// the contract takes for one. Unread counts the receptions that are
