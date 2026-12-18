@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/majimtor/corinto/contract"
 	"github.com/majimtor/corinto/internal/auth"
 )
 
@@ -14,6 +15,10 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 	metrics := metrics{links: settings.Links, inbox: settings.Inbox, aggregates: settings.Aggregates}
 	ingestion := ingestion{inbox: settings.Inbox, aggregates: settings.Aggregates}
 	sources := sources{store: settings.Sources}
+	reception := &reception{
+		sources: settings.Sources, receptions: settings.Receptions, unread: settings.Unread,
+		trusted: settings.TrustedProxies, now: now,
+	}
 	return map[string]http.Handler{
 		"getHealth":   http.HandlerFunc(getHealth),
 		"getContract": getContract(document),
@@ -37,6 +42,9 @@ func operations(document []byte, settings Settings, now func() time.Time) map[st
 		"disableWebhookSource": http.HandlerFunc(sources.disable),
 		"enableWebhookSource":  http.HandlerFunc(sources.enable),
 		"deleteWebhookSource":  http.HandlerFunc(sources.delete),
+
+		receiving:                     reception,
+		"getConversionReportedSchema": servesSchema(contract.ConversionReported),
 	}
 }
 

@@ -10,6 +10,30 @@ entries of the last release are still under `Unreleased`.
 
 ## Unreleased
 
+- `receiveConversion` (`POST /v1/receptions/{source_id}`): a webhook
+  source reports a conversion in a message of Standard Webhooks that it
+  signs. No key opens it, and its headers `webhook-id`,
+  `webhook-timestamp` and `webhook-signature` are parameters of the
+  operation. `202` for a message that is accepted and `200` for one
+  under an identifier that was accepted before, both without a body. Its
+  body may have 64 kB, and the operation states its own limits.
+- The event a source reports, `conversion.reported.v1`, has its schema in
+  a file of its own, `schemas/webhooks/conversion.reported.v1.json`, in
+  JSON Schema 2020-12. The document refers to it, and
+  `getConversionReportedSchema`
+  (`GET /v1/schemas/webhooks/conversion.reported.v1.json`) serves it
+  where the reference resolves to.
+- Four values of `code`, for a message that is refused:
+  `webhook_headers_invalid` (`400`), `signature_invalid` and
+  `timestamp_out_of_tolerance` (`401`) and `payload_invalid` (`422`). Two
+  values of the `code` of an entry of `errors`, for when a conversion
+  occurred: `in_the_future` and `too_old`.
+- A webhook source has `reception_path`: the path its messages are posted
+  to.
+- `make contract` takes the released contract as a directory, with the
+  schemas its document refers to. It no longer reports a value added to
+  an enumeration of a response, which this contract has always asked its
+  clients to tolerate (`contract/breaking.levels`).
 - The webhook source, and its six operations: `createWebhookSource`
   (`POST /v1/webhook-sources`), `listWebhookSources`
   (`GET /v1/webhook-sources`), `getWebhookSource` and

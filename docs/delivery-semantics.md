@@ -233,7 +233,10 @@ a source are in PLAN.md sections 6 and 9, their only source.
 A reception that is refused before its body is read leaves no receipt and
 adds one to a count of its day: one to a source that does not exist or is
 disabled, one whose body is over the limit, and one to a source that is
-over its limit.
+over its limit. The counts are taken in the memory of `api` and written
+once a second. One reception is refused and not counted: the one from an
+address that has asked too often for sources that do not exist. Its
+address is refused before anything says which source it was for.
 
 ### Statements about conversions
 
@@ -313,6 +316,8 @@ against PostgreSQL.
 | `api` stops in the middle of a reception | Its transaction ends without a commit: no receipt and no count. The sender sends the message again | Nowhere | Statement C1 |
 | The clock of the sender, or of the server, is off by more than the tolerance | The receptions are refused for their timestamp | Receipts with that reason | Statement C3 |
 | A source is sent more than its limit | The receptions over it are answered `429` with `Retry-After` and leave no receipt | The count of the day | `TestReceptionsOverTheLimitOfASourceAreOnlyCounted` in `internal/api` |
+| A sender keeps reporting to a source that was deleted | Its receptions are answered `404`. After ten in a minute its address is refused for the rest of that minute, `429` with `Retry-After`, at the endpoint of every source: the messages it sends to the sources that exist wait with the rest, and it sends them again | The count of the day, for the receptions answered `404`; the log of `api`, for the ones answered `429` | `TestAnAddressThatAsksForSourcesThatDoNotExistIsRefused` in `internal/api` |
+| The secret of a source does not open under the key of the process | The reception is answered `500` and nothing is accepted. The key of the installation is not the one its sources were sealed under (PLAN.md section 6), and no message is verified until it is, or until the source is created again | An error in the log of `api`, which names the source | `TestASecretThatDoesNotOpenIsAFailureOfTheServer` in `internal/api` |
 | `worker` is stopped | Nothing: a conversion does not pass through it | Nothing to show | None |
 
 ### Declared limits of conversions
@@ -334,6 +339,17 @@ against PostgreSQL.
   verify and write. It also lets someone who knows the address of a source
   use up its minute: the genuine receptions of that minute are answered
   `429`, and their sender sends them again.
+- **The limits are of each process.** The limit of a source and the one
+  of an address are counted in the memory of the `api` process that takes
+  the request, like the ones of the keys. With more than one `api` process
+  each allows as much, and a process that starts again has forgotten what
+  it had counted.
+- **A second of the counts can be lost.** The counts of what is refused
+  before its body is read are written once a second, and once more when
+  `api` stops, for at most 3 seconds. A process that is killed loses the
+  ones it had not written, and so does one that stops while the database
+  is down. A receipt and a conversion are never kept this way: the
+  reception that answers `202` has written them.
 - **The figures of a link can reach two different instants.** Its
   conversions are counted when they are accepted, and its clicks when
   `worker` processes their events (statement 7). A ratio of the two holds

@@ -4,11 +4,13 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/majimtor/corinto/contract"
 	"github.com/majimtor/corinto/contract/contracttest"
 	"github.com/majimtor/corinto/internal/auth"
 	"github.com/majimtor/corinto/internal/ingest"
@@ -46,6 +49,16 @@ type stage struct {
 	store   *link.Store
 	keys    *auth.Keys
 	sources *webhook.Sources
+	// unread counts the receptions refused before their body is read. No
+	// test runs it: one that wants its counts written stops it, which
+	// writes them.
+	unread *webhook.Tally
+	// moved is the clock of a stage whose time the test moves: the one its
+	// limits and its receptions read. Any other stage reads the time of
+	// the machine.
+	moved *clock
+	// trusted are the proxies the API believes, when a test names some.
+	trusted []netip.Prefix
 	// written is the log of the API.
 	written *log
 	// address is where the requests of a test come from, when it is not
@@ -54,6 +67,13 @@ type stage struct {
 }
 
 func newStage(t *testing.T) *stage {
+	t.Helper()
+	return newStageAt(t, nil)
+}
+
+// newStageAt returns a stage whose time is the one of a clock, when it is
+// given one.
+func newStageAt(t *testing.T, moved *clock) *stage {
 	t.Helper()
 	pool, err := pgxpool.New(t.Context(), postgrestest.NewDatabase(t))
 	if err != nil {
@@ -78,16 +98,65 @@ func newStage(t *testing.T) *stage {
 		keys:    auth.NewKeys(pool, rand.Reader),
 		sources: webhook.NewSources(pool, sealer, rand.Reader),
 		written: &log{},
+		moved:   moved,
 	}
-	built.handler, err = New(t.Context(), Settings{
-		Logger: slog.New(slog.NewJSONHandler(built.written, nil)), Keys: built.keys, Links: built.store,
-		Inbox: ingest.NewStore(pool, slog.New(slog.NewJSONHandler(io.Discard, nil))), Aggregates: rollup.NewReader(pool),
-		Sources: built.sources,
-	})
+	built.handler = built.serving(t, built.sources, nil)
+	return built
+}
+
+// serving returns the API over the database of the stage, as the binary
+// builds it but for the clock, with the sources and the reader of a
+// conversion it is given: the ones of the stage and of the contract,
+// unless a test has others to put in their place.
+func (s *stage) serving(t *testing.T, sources *webhook.Sources, conversion webhook.Reader) http.Handler {
+	t.Helper()
+	now := time.Now
+	if s.moved != nil {
+		now = s.moved.read
+	}
+	if conversion == nil {
+		ofTheContract, err := ConversionReader(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		conversion = ofTheContract
+	}
+	logger := slog.New(slog.NewJSONHandler(s.written, nil))
+	receptions := webhook.NewReceptions(s.pool, conversion, now)
+	s.unread = webhook.NewTally(receptions, logger)
+	settings := Settings{
+		Logger: logger, Keys: s.keys, Links: s.store,
+		Inbox: ingest.NewStore(s.pool, slog.New(slog.NewJSONHandler(io.Discard, nil))), Aggregates: rollup.NewReader(s.pool),
+		Sources: sources, Receptions: receptions, Unread: s.unread, TrustedProxies: s.trusted,
+	}
+	if s.moved == nil {
+		handler, err := New(t.Context(), settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return handler
+	}
+	document, err := contract.Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return built
+	written, err := contract.Document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What counts the requests forgets, once a second by the clock of the
+	// machine, the keys that have their allowance again by the clock it is
+	// given, and it may forget one a single event early. Under a clock
+	// that stands still that is a request the test has counted and the
+	// server has not. So nothing is forgotten here: the server is built
+	// under a context that is already done, which is what stops that work.
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	handler, err := newHandler(stopped, document, operations(written, settings, now), settings, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler
 }
 
 // workspace creates a workspace and returns its identifier.

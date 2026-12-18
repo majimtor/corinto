@@ -301,7 +301,8 @@ Three contracts, each with one source (ADR 0011).
 2. **Redirect.** `contract/redirect.md`: the table of what the host of
    the short links answers, asserted by tests from outside.
 3. **Webhook events.** One JSON Schema per type and version under
-   `contract/schemas/webhooks/`, referenced from the OpenAPI document.
+   `contract/schemas/webhooks/`, referenced from the OpenAPI document and
+   served next to it.
 
 - **Versioning.** A major prefix in the path. Within `/v1`, only additive
   changes; clients must tolerate fields and enumeration values they do not
@@ -422,6 +423,7 @@ Initial limits:
 | Demo entry, per address | 10 sessions a minute |
 | Failed key authentications, per client address | 10 a minute; then `429` |
 | Webhook reception, per source | 600 a minute |
+| Webhook receptions to sources that do not exist, per client address | 10 a minute; then `429` |
 | Request body | 16 kB for the API; 64 kB for webhooks |
 | Per workspace | 1,000 links (100 in demo), 10 keys, 5 sources, 5 destinations |
 

@@ -28,6 +28,13 @@ const (
 	CodeAliasTaken       Code = "alias_taken"
 	CodeQuotaExceeded    Code = "quota_exceeded"
 	CodeLinkBlocked      Code = "link_blocked"
+
+	// The four that a message of a webhook source is refused with
+	// (PLAN.md section 6).
+	CodeWebhookHeadersInvalid   Code = "webhook_headers_invalid"
+	CodeSignatureInvalid        Code = "signature_invalid"
+	CodeTimestampOutOfTolerance Code = "timestamp_out_of_tolerance"
+	CodePayloadInvalid          Code = "payload_invalid"
 )
 
 // codes returns every code, in the order of the contract.
@@ -36,6 +43,7 @@ func codes() []Code {
 		CodeInvalidRequest, CodeNotFound, CodeMethodNotAllowed, CodePayloadTooLarge, CodeInternalError,
 		CodeUnauthenticated, CodeForbidden, CodeRateLimited, CodeUnavailable,
 		CodeUnsupportedMedia, CodeAliasTaken, CodeQuotaExceeded, CodeLinkBlocked,
+		CodeWebhookHeadersInvalid, CodeSignatureInvalid, CodeTimestampOutOfTolerance, CodePayloadInvalid,
 	}
 }
 
@@ -44,8 +52,9 @@ func codes() []Code {
 type Reason string
 
 // The reasons a value is rejected for. The first seven are what the
-// contract itself can say of a value; the rest are rules of a link and, the
-// last three, of a period of metrics.
+// contract itself can say of a value; the rest are rules of a link, three
+// of a period of metrics and, the last two, of the moment a conversion
+// occurred.
 const (
 	ReasonRequired       Reason = "required"
 	ReasonUnknown        Reason = "unknown"
@@ -69,6 +78,8 @@ const (
 	ReasonNotAligned     Reason = "not_aligned"
 	ReasonNotAfterFrom   Reason = "not_after_from"
 	ReasonPeriodTooLong  Reason = "period_too_long"
+	ReasonInTheFuture    Reason = "in_the_future"
+	ReasonTooOld         Reason = "too_old"
 )
 
 // reasons returns every reason, in the order of the contract.
@@ -77,7 +88,7 @@ func reasons() []Reason {
 		ReasonRequired, ReasonUnknown, ReasonInvalid, ReasonTooShort, ReasonTooLong, ReasonTooMany, ReasonDuplicate,
 		ReasonCharacters, ReasonScheme, ReasonCredentials, ReasonHost, ReasonPort, ReasonDotSegment,
 		ReasonRedirectDomain, ReasonNotAllowed, ReasonReserved, ReasonNotPermitted, ReasonConflict, ReasonInThePast,
-		ReasonNotAligned, ReasonNotAfterFrom, ReasonPeriodTooLong,
+		ReasonNotAligned, ReasonNotAfterFrom, ReasonPeriodTooLong, ReasonInTheFuture, ReasonTooOld,
 	}
 }
 
@@ -125,17 +136,24 @@ func writeProblem(w http.ResponseWriter, status int, code Code, detail string) {
 }
 
 // writeRejected answers that the content of a request was rejected, with
-// one entry per value, in a fixed order and none twice.
+// one entry per value.
 func writeRejected(w http.ResponseWriter, rejected ...rejection) {
+	writeRejections(w, http.StatusBadRequest, CodeInvalidRequest,
+		"The request does not match the contract of the operation.", rejected)
+}
+
+// writeRejections answers with an error that names the values it is about:
+// one entry per value, in a fixed order and none twice.
+func writeRejections(w http.ResponseWriter, status int, code Code, detail string, rejected []rejection) {
 	slices.SortFunc(rejected, func(a, b rejection) int {
 		return cmp.Or(cmp.Compare(a.In, b.In), cmp.Compare(a.Field, b.Field), cmp.Compare(a.Code, b.Code))
 	})
-	write(w, http.StatusBadRequest, "application/problem+json", problem{
+	write(w, status, "application/problem+json", problem{
 		Type:   "about:blank",
-		Title:  http.StatusText(http.StatusBadRequest),
-		Status: http.StatusBadRequest,
-		Detail: "The request does not match the contract of the operation.",
-		Code:   CodeInvalidRequest,
+		Title:  http.StatusText(status),
+		Status: status,
+		Detail: detail,
+		Code:   code,
 		Errors: slices.Compact(rejected),
 	})
 }

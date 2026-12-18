@@ -18,18 +18,22 @@ type sources struct {
 // shownSource is a source as the contract shows it: everything a workspace
 // reads of it, which is everything but its secret.
 type shownSource struct {
-	ID        string              `json:"id"`
-	Name      string              `json:"name"`
-	State     webhook.SourceState `json:"state"`
-	CreatedAt time.Time           `json:"created_at"`
-	UpdatedAt time.Time           `json:"updated_at"`
+	ID    string              `json:"id"`
+	Name  string              `json:"name"`
+	State webhook.SourceState `json:"state"`
+	// ReceptionPath is where the source posts its messages. It is a path
+	// and not an address: the server does not know the name it is reached
+	// by.
+	ReceptionPath string    `json:"reception_path"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // showSource writes a source as the contract shows it. Times are given in
 // UTC, whatever zone the database connection answers in.
 func showSource(stored webhook.Source) shownSource {
 	return shownSource{
-		ID: stored.ID, Name: stored.Name, State: stored.State,
+		ID: stored.ID, Name: stored.Name, State: stored.State, ReceptionPath: receptionPath(stored.ID),
 		CreatedAt: stored.CreatedAt.UTC(), UpdatedAt: stored.UpdatedAt.UTC(),
 	}
 }

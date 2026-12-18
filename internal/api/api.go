@@ -53,6 +53,12 @@ type Settings struct {
 	// Sources holds the webhook sources the operations read and write,
 	// with the secret of each sealed.
 	Sources *webhook.Sources
+	// Receptions takes the messages that reach the sources. It is built
+	// with the reader of this package, ConversionReader, which knows what
+	// the contract takes for one. Unread counts the receptions that are
+	// refused before their body is read; whoever runs the API runs it.
+	Receptions *webhook.Receptions
+	Unread     *webhook.Tally
 }
 
 // New returns the handler of the API: the operations of the contract, each
@@ -68,6 +74,16 @@ func New(ctx context.Context, settings Settings) (http.Handler, error) {
 		return nil, fmt.Errorf("read the contract: %w", err)
 	}
 	return newHandler(ctx, document, operations(written, settings, time.Now), settings, time.Now)
+}
+
+// unchecked is an operation that takes a request as it arrives. Nothing of
+// the request is checked against the contract before the operation runs,
+// and its body is not bounded: the operation does both itself, in the
+// order in which its contract answers. begin starts what the operation
+// counts with, which stops when ctx is done.
+type unchecked interface {
+	http.Handler
+	begin(ctx context.Context) error
 }
 
 // newHandler routes the operations of a document to what serves them. The
@@ -86,6 +102,8 @@ func newHandler(
 	}
 	mux := http.NewServeMux()
 	routed := make(map[string]bool)
+	// The patterns of the operations that take a request as it arrives.
+	arriving := make(map[string]bool)
 	var mismatches []string
 	for route, item := range document.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -105,15 +123,24 @@ func newHandler(
 					mismatches = append(mismatches, fmt.Sprintf("the operation %q %v", id, err))
 					continue
 				}
+				pattern := method + " " + route
+				guarded := handler
+				if own, arrives := handler.(unchecked); arrives {
+					if err := own.begin(ctx); err != nil {
+						return nil, err
+					}
+					arriving[pattern] = true
+				} else {
+					guarded = validate(&routers.Route{
+						Spec: document, Path: route, PathItem: item, Method: method, Operation: operation,
+					}, handler)
+				}
 				// The key comes first: a request without one learns
 				// nothing about what the operation takes.
-				guarded := validate(&routers.Route{
-					Spec: document, Path: route, PathItem: item, Method: method, Operation: operation,
-				}, handler)
 				if asked.key {
 					guarded = keys.guard(asked, guarded)
 				}
-				if err := register(mux, method+" "+route, guarded); err != nil {
+				if err := register(mux, pattern, guarded); err != nil {
 					mismatches = append(mismatches, err.Error())
 				}
 			}
@@ -131,7 +158,11 @@ func newHandler(
 		return nil, fmt.Errorf("the server and the contract do not match: %s", strings.Join(mismatches, "; "))
 	}
 	mux.Handle(unmatched, answerUnmatched(mux))
-	return observe(limitBody(refuseUncleanPaths(mux)), logger), nil
+	bounds := func(r *http.Request) bool {
+		_, pattern := mux.Handler(r)
+		return arriving[pattern]
+	}
+	return observe(limitBody(refuseUncleanPaths(mux), bounds), logger), nil
 }
 
 // register adds a pattern to the mux, which panics on one it cannot route.
@@ -146,10 +177,11 @@ func register(mux *http.ServeMux, pattern string, handler http.Handler) (err err
 	return nil
 }
 
-// validate checks a request against its operation in the contract before
-// the operation runs.
-func validate(route *routers.Route, next http.Handler) http.Handler {
-	options := &openapi3filter.Options{
+// validation returns how anything is checked against the contract: a
+// request before its operation runs, and the payload of a message once its
+// signature is verified.
+func validation() *openapi3filter.Options {
+	return &openapi3filter.Options{
 		// Who the request acts as is resolved by this server, not by the
 		// validation of the contract.
 		AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
@@ -159,6 +191,12 @@ func validate(route *routers.Route, next http.Handler) http.Handler {
 		// Everything that is wrong with a request is told at once.
 		MultiError: true,
 	}
+}
+
+// validate checks a request against its operation in the contract before
+// the operation runs.
+func validate(route *routers.Route, next http.Handler) http.Handler {
+	options := validation()
 	// The media types the operation takes a body in, when it takes one.
 	var accepted openapi3.Content
 	if body := route.Operation.RequestBody; body != nil && body.Value != nil {
@@ -250,9 +288,14 @@ func refuseUncleanPaths(next http.Handler) http.Handler {
 }
 
 // limitBody refuses a request that declares a body over the limit, and cuts
-// off one that sends more than it declared or declared nothing.
-func limitBody(next http.Handler) http.Handler {
+// off one that sends more than it declared or declared nothing. A request
+// to an operation that bounds its own body is left to it.
+func limitBody(next http.Handler, boundsItsOwn func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if boundsItsOwn(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.ContentLength > limits.APIMaxBodyBytes {
 			writeProblem(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge,
 				"The body of a request has at most 16 kB.")
@@ -296,6 +339,10 @@ type note struct {
 	// failure is why the server could not do what was asked, when the
 	// reason is its own and not the request's.
 	failure error
+	// source, outcome and reason are of a message to a webhook source:
+	// the identifier of the source, once it is known to be one, what
+	// became of the message and, when it was refused, why.
+	source, outcome, reason string
 }
 
 type noteKey struct{}
@@ -355,6 +402,18 @@ func observe(next http.Handler, logger *slog.Logger) http.Handler {
 			}
 			if left.key != "" {
 				line = append(line, "key", left.key)
+			}
+			// Every reception is logged with its outcome and its reason
+			// (PLAN.md section 6), and with nothing of its body or of its
+			// signature.
+			if left.outcome != "" {
+				line = append(line, "outcome", left.outcome)
+			}
+			if left.reason != "" {
+				line = append(line, "reason", left.reason)
+			}
+			if left.source != "" {
+				line = append(line, "source", left.source)
 			}
 			logger.InfoContext(ctx, "request", line...)
 		}()

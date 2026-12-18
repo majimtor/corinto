@@ -15,10 +15,10 @@ import (
 	"github.com/majimtor/corinto/internal/webhook"
 )
 
-// rejectedBy says, for each rule of a link, of a period of metrics or of a
-// webhook source, which value of the request breaks it and why. Together
-// with refuse it is the one place where what the domain refuses becomes an
-// error of the contract.
+// rejectedBy says, for each rule of a link, of a period of metrics, of a
+// webhook source or of a conversion, which value of the request breaks it
+// and why. Together with refuse it is the one place where what the domain
+// refuses becomes an error of the contract.
 var rejectedBy = []struct {
 	rule  error
 	value rejection
@@ -45,15 +45,29 @@ var rejectedBy = []struct {
 	{rollup.ErrPeriodEmpty, rejection{inQuery, "to", ReasonNotAfterFrom}},
 	{rollup.ErrPeriodTooLong, rejection{inQuery, "to", ReasonPeriodTooLong}},
 	{webhook.ErrSourceName, rejection{inBody, "/name", ReasonCharacters}},
+	{webhook.ErrConversionLink, rejection{inBody, "/data/link_id", ReasonInvalid}},
+	{webhook.ErrConversionKind, rejection{inBody, "/data/kind", ReasonInvalid}},
+	{webhook.ErrConversionCount, rejection{inBody, "/data/count", ReasonInvalid}},
+	{webhook.ErrConversionAhead, rejection{inBody, "/data/occurred_at", ReasonInTheFuture}},
+	{webhook.ErrConversionOld, rejection{inBody, "/data/occurred_at", ReasonTooOld}},
+}
+
+// rejectedFor returns the value of a request that breaks the rule an error
+// is of, when the error is of one.
+func rejectedFor(err error) (rejection, bool) {
+	for _, broken := range rejectedBy {
+		if errors.Is(err, broken.rule) {
+			return broken.value, true
+		}
+	}
+	return rejection{}, false
 }
 
 // refuse answers a request that the domain refused.
 func refuse(w http.ResponseWriter, r *http.Request, err error) {
-	for _, broken := range rejectedBy {
-		if errors.Is(err, broken.rule) {
-			writeRejected(w, broken.value)
-			return
-		}
+	if value, broken := rejectedFor(err); broken {
+		writeRejected(w, value)
+		return
 	}
 	switch {
 	case errors.Is(err, link.ErrNotFound):

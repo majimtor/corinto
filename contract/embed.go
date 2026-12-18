@@ -16,14 +16,26 @@ import (
 // document is the file of the management API.
 const document = "openapi.yaml"
 
-// Files holds the OpenAPI document of the management API.
+// ConversionReported is the file of the JSON Schema of the event that a
+// webhook source reports a conversion with, as the OpenAPI document refers
+// to it.
+const ConversionReported = "schemas/webhooks/conversion.reported.v1.json"
+
+// Files holds the OpenAPI document of the management API and the schemas
+// of the webhook events it refers to, one file per type and version.
 //
-//go:embed openapi.yaml
+//go:embed openapi.yaml schemas
 var Files embed.FS
 
 // Document returns the OpenAPI document as it is written.
 func Document() ([]byte, error) {
 	return Files.ReadFile(document)
+}
+
+// Schema returns the schema of a webhook event as it is written, by the
+// name of its file among the embedded ones.
+func Schema(file string) ([]byte, error) {
+	return Files.ReadFile(file)
 }
 
 // Load reads the OpenAPI document from the embedded files, with nothing

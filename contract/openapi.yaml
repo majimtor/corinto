@@ -21,7 +21,9 @@ info:
     and a request whose declared body is larger than 16 kB is answered
     `413` with the code `payload_too_large` whatever its path. All three
     are Problem Details. On every other path the host serves the panel,
-    which is pages for a browser and no part of this contract.
+    which is pages for a browser and no part of this contract. One
+    operation, `receiveConversion`, has a limit of its own for the body,
+    and states it.
 
     Every response carries `X-Request-Id`, which names the request in the
     logs of the server.
@@ -35,6 +37,13 @@ info:
     something. After 10 requests in a minute without a valid key, the
     address they come from is refused for the rest of that minute, with a
     valid key too. In both cases the answer is `429` with `Retry-After`.
+
+    `receiveConversion` needs no key. A webhook source of a workspace
+    reports a conversion there in a message it signs, and the signature is
+    what authenticates the message. Its limits are its own, and the
+    operation states them. What a message reports is an event, and the
+    schema of each event is a file of its own, which this document refers
+    to and the host serves next to it.
   # The version of the release this document belongs to. The release tool
   # writes it, on the line that carries its mark.
   version: 0.2.1 # x-release-please-version
@@ -773,6 +782,177 @@ paths:
           $ref: "#/components/responses/Problem"
         "503":
           $ref: "#/components/responses/Problem"
+  /v1/receptions/{source_id}:
+    post:
+      operationId: receiveConversion
+      summary: Report a conversion.
+      description: |
+        Takes a message from a webhook source: the event
+        `conversion.reported.v1`, which says that a number of conversions
+        of one kind followed a link. The path is the `reception_path` of
+        the source.
+
+        The message follows Standard Webhooks 1.0.0. It needs no key: what
+        authenticates it is its signature, an HMAC-SHA256 with the secret
+        of the source over the identifier of the message, its timestamp
+        and its body as it was sent. No media type is asked of the
+        request: the body is read as JSON.
+
+        A message is checked in this order, and answered by the first
+        check it fails. The address it comes from and the source are
+        within their limits (`429`). The source exists and is active
+        (`404`). The body has at most 64 kB (`413`). The three headers are
+        there, once each and well formed (`400`). One signature is valid
+        (`401`). The timestamp is within five minutes of the clock of the
+        server (`401`). The payload matches its schema, and `occurred_at`
+        is within its bounds (`422`). The payload is checked after the
+        signature, so only whoever holds the secret is told what is wrong
+        with one.
+
+        A message that passes is accepted, and answered `202` after its
+        conversion is durable. A source delivers at least once: it sends
+        a message again, under the same `webhook-id`, until it is answered
+        `2xx`. A message under an identifier that the source has already
+        had accepted is answered `200` and counts nothing. An identifier
+        is remembered for 30 days, and a message that is refused does not
+        take its own.
+
+        A conversion that names a link the workspace of the source does
+        not have, or a deleted one, is accepted like any other and counts
+        for no link. Neither `202` nor `200` has a body: the answer says
+        that the message was accepted, and no more.
+
+        The endpoint of a source takes 600 requests a minute, signed or
+        not, while the source is disabled too. After 10 requests in a
+        minute to sources that do not exist, the address they come from
+        is refused for the rest of that minute, at the endpoint of every
+        source. Both are answered `429` with `Retry-After`.
+      security: []
+      parameters:
+        - name: source_id
+          in: path
+          required: true
+          description: >-
+            The `id` of the source, as the API writes it. Anything else
+            names no source.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        - name: webhook-id
+          in: header
+          required: true
+          description: >-
+            The identifier of the message. Its source chooses it and
+            repeats it every time it sends the message again. It is 1 to
+            256 visible ASCII characters, none of them a full stop.
+          schema:
+            type: string
+        - name: webhook-timestamp
+          in: header
+          required: true
+          description: >-
+            When this copy of the message was sent: the seconds since
+            1970-01-01T00:00:00Z, in digits.
+          schema:
+            type: string
+        - name: webhook-signature
+          in: header
+          required: true
+          description: >-
+            The signatures of the message, separated by a space. Each is
+            `v1,` and 32 bytes in base64. One that is valid is enough, and
+            one of another kind is skipped.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "schemas/webhooks/conversion.reported.v1.json"
+      responses:
+        "202":
+          description: >-
+            The message was accepted, and its conversion is durable. The
+            response has no body.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "200":
+          description: >-
+            The source had already had a message accepted under this
+            identifier, and nothing is counted again. The response has no
+            body.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: >-
+            A header of the message is missing, empty, repeated or
+            malformed (`webhook_headers_invalid`), or the body could not
+            be read to its end (`invalid_request`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: >-
+            No signature of the message is valid for its identifier, its
+            timestamp and its body (`signature_invalid`), or the message
+            is signed and its timestamp is more than five minutes from the
+            clock of the server (`timestamp_out_of_tolerance`). The
+            response carries no `WWW-Authenticate`: no scheme of HTTP
+            authentication names this signature.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: >-
+            The path names no source that takes messages (`not_found`).
+            The answer is the same for a source that does not exist, a
+            disabled one and one of a workspace that is blocked.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          description: The body has more than 64 kB (`payload_too_large`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: >-
+            The message is signed, and its payload is not the event
+            (`payload_invalid`): it does not match the schema, its type is
+            not known, or `occurred_at` is out of its bounds. `errors` has
+            one entry for each value that was rejected.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
   /v1/openapi.yaml:
     get:
       operationId: getContract
@@ -791,6 +971,30 @@ paths:
             # No schema: the document is described by the OpenAPI
             # specification, not by itself.
             application/yaml: {}
+        "400":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+  /v1/schemas/webhooks/conversion.reported.v1.json:
+    get:
+      operationId: getConversionReportedSchema
+      summary: The schema of the event `conversion.reported.v1`.
+      description: >-
+        The JSON Schema that the payload of `receiveConversion` is
+        validated against, as the binary embeds it. It is the file this
+        document refers to, at the path that the reference resolves to
+        from the path of this document. It needs no key.
+      security: []
+      responses:
+        "200":
+          description: The JSON Schema, in the dialect of 2020-12.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            # No schema: the file is described by JSON Schema, not by this
+            # document.
+            application/schema+json: {}
         "400":
           $ref: "#/components/responses/Problem"
         "500":
@@ -907,7 +1111,9 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     RateLimited:
-      description: Too many requests in a minute, from the key or from the address.
+      description: >-
+        Too many requests in a minute: from the key, from the address or
+        to the webhook source.
       headers:
         X-Request-Id:
           $ref: "#/components/headers/RequestId"
@@ -1404,7 +1610,7 @@ components:
         signed with a secret that only the request that creates the source
         returns.
       type: object
-      required: [id, name, state, created_at, updated_at]
+      required: [id, name, state, reception_path, created_at, updated_at]
       properties:
         id:
           description: Identifier of the source in the API. It never changes.
@@ -1417,6 +1623,12 @@ components:
             one posts is refused until it is enabled again.
           type: string
           enum: [active, disabled]
+        reception_path:
+          description: >-
+            The path the source posts its messages to, on the host that
+            serves the API: the one of `receiveConversion` with the `id`
+            of the source. It never changes.
+          type: string
         created_at:
           type: string
           format: date-time
@@ -1507,6 +1719,10 @@ components:
             - alias_taken
             - quota_exceeded
             - link_blocked
+            - webhook_headers_invalid
+            - signature_invalid
+            - timestamp_out_of_tolerance
+            - payload_invalid
         errors:
           type: array
           description: One entry per field of the request that was rejected.
@@ -1554,3 +1770,5 @@ components:
             - not_aligned
             - not_after_from
             - period_too_long
+            - in_the_future
+            - too_old

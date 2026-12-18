@@ -85,6 +85,14 @@ func runAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger
 	// its contract does not start.
 	links, inbox, aggregates := link.NewStore(pool, redirectDomain, rand.Reader), ingest.NewStore(pool, logger), rollup.NewReader(pool)
 	keys := auth.NewKeys(pool, rand.Reader)
+	// What a message of a source has to be is said by the contract, which
+	// the API holds: its reader is what the receptions are built with.
+	conversion, err := api.ConversionReader(ctx)
+	if err != nil {
+		return err
+	}
+	receptions := webhook.NewReceptions(pool, conversion, time.Now)
+	unread := webhook.NewTally(receptions, logger)
 	handler, err := api.New(ctx, api.Settings{
 		Logger:         logger,
 		Keys:           keys,
@@ -93,6 +101,8 @@ func runAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger
 		Inbox:          inbox,
 		Aggregates:     aggregates,
 		Sources:        webhook.NewSources(pool, sealer, rand.Reader),
+		Receptions:     receptions,
+		Unread:         unread,
 	})
 	if err != nil {
 		return err
@@ -128,12 +138,24 @@ func runAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger
 	// reason, the other is told to, and the process waits for both.
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	// The counts of the receptions refused unread outlive the servers:
+	// what the last requests add is written once they have been answered.
+	counting, stopCounting := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopCounting()
+	counted := make(chan struct{})
+	go func() {
+		defer close(counted)
+		unread.Run(counting)
+	}()
 	ended := make(chan error, 2)
 	go func() { ended <- api.Serve(ctx, apiListener, served(handler, pages), logger) }()
 	go func() { ended <- health.Serve(ctx, healthListener, pool.Ping, nil, logger) }()
 	first := <-ended
 	stop()
-	return errors.Join(first, <-ended)
+	err = errors.Join(first, <-ended)
+	stopCounting()
+	<-counted
+	return err
 }
 
 // served returns what the port of the api process answers with: the
