@@ -374,6 +374,8 @@ func TestCreateLinkTellsEveryValueItRejects(t *testing.T) {
 		{"tags that are not a list", plain, with(map[string]any{"tags": "q4"}), body("/tags", ReasonInvalid)},
 		{"a body that is not an object", plain, `[]`, body("", ReasonInvalid)},
 		{"a body that is not JSON", plain, `{"destination":`, body("", ReasonInvalid)},
+		{"text after the body", plain, `{"destination":"https://example.com/"} and more`, body("", ReasonInvalid)},
+		{"a second body", plain, `{"destination":"https://example.com/"}{"destination":"https://example.org/"}`, body("", ReasonInvalid)},
 		{"no body", plain, ``, body("", ReasonRequired)},
 		{"several values at once", plain,
 			with(map[string]any{"title": "", "tags": []string{"a", "a"}, "expires_at": "tomorrow", "campaign": map[string]any{"source": ""}}),

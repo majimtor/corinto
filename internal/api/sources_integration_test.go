@@ -173,6 +173,8 @@ func TestCreateWebhookSourceTellsEveryValueItRejects(t *testing.T) {
 		{"a state of its own", `{"name":"Checkout","state":"disabled"}`, body("/state", ReasonUnknown)},
 		{"a body that is not an object", `[]`, body("", ReasonInvalid)},
 		{"a body that is not JSON", `{"name":`, body("", ReasonInvalid)},
+		{"text after the body", `{"name":"Checkout"} and more`, body("", ReasonInvalid)},
+		{"a second body", `{"name":"Checkout"}{"name":"Billing"}`, body("", ReasonInvalid)},
 		{"no body", nil, body("", ReasonRequired)},
 	}
 	for _, c := range cases {
